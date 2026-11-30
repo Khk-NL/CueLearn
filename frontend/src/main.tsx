@@ -144,8 +144,9 @@ function Report({ state, cues, onBack }: { state: Progress; cues: Cue[]; onBack:
 }
 
 /** 串联视频、练习与报告，并在重试时复用操作编号。 */
-function Workspace({ initial, signOut, onLibrary }: { initial: Task; signOut: () => void; onLibrary: () => void }) {
-  const [task, setTask] = useState(initial);
+function Workspace({ task, onProgress, signOut, onLibrary }: {
+  task: Task; onProgress: (state: Progress) => void; signOut: () => void; onLibrary: () => void;
+}) {
   const [report, setReport] = useState(() => location.hash === '#report');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -173,7 +174,7 @@ function Workspace({ initial, signOut, onLibrary }: { initial: Task; signOut: ()
     const requestId = pending.current!.requestId;
     try {
       const result = await request<Progress>('task/events', 'POST', { ...action, request_id: requestId });
-      setTask(previous => ({ ...previous, state: result }));
+      onProgress(result);
       pending.current = null;
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -298,7 +299,8 @@ function App() {
   const course = hash === '#course' || hash === '#report';
   return <>
     <div hidden={course}><MediaLibrary lesson={task.lesson} visible={!course} onCourse={() => navigate('#course')} onSignOut={() => setTask(null)} /></div>
-    {course && <Workspace initial={task} signOut={() => setTask(null)} onLibrary={() => navigate('')} />}
+    {course && <Workspace task={task} onProgress={state => setTask(previous => previous && { ...previous, state })}
+      signOut={() => setTask(null)} onLibrary={() => navigate('')} />}
   </>;
 }
 
