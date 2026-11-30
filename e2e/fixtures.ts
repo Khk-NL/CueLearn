@@ -65,7 +65,7 @@ export function readConfigValue(userDataDir: string, key: string): unknown {
  * @returns 临时 userData 目录绝对路径。
  */
 async function createUserDataDir(): Promise<string> {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dashplayer-e2e-'));
+    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cuelearn-e2e-'));
     await fs.promises.writeFile(
         path.join(dir, CONFIG_FILE_NAME),
         JSON.stringify({
