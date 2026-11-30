@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import type { SrtLine } from '@/common/utils/subtitle/types';
+import { activeSubtitle, mediaTime, readSubtitles, subtitleAccept } from './files';
+import type { BrowserMedia } from './files';
+
+const speeds = [.5, .75, 1, 1.25, 1.5, 1.75, 2];
+/** 播放器可独立切换双语、英文和中文字幕。 */
+type CaptionMode = 'both' | 'en' | 'zh' | 'off';
+
+/** 媒体工作台的播放详情、控制和双语字幕栏。 */
+export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosition }: {
+  media: BrowserMedia;
+  startAt: number;
+  visible: boolean;
+  onBack: () => void;
+  onOpen: () => void;
+  onPosition: (seconds: number) => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const subtitlePicker = useRef<HTMLInputElement>(null);
+  const activeRow = useRef<HTMLButtonElement>(null);
+  const [src, setSrc] = useState('');
+  const [time, setTime] = useState(startAt);
+  const [duration, setDuration] = useState(0);
+  const [paused, setPaused] = useState(true);
+  const [mute, setMute] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [speed, setSpeed] = useState(1);
+  const [captionMode, setCaptionMode] = useState<CaptionMode>('both');
+  const [follow, setFollow] = useState(true);
+  const [tracks, setTracks] = useState(media.subtitles);
+  const [track, setTrack] = useState(media.subtitles[0]);
+  const [lines, setLines] = useState<SrtLine[]>(media.sampleCues ?? []);
+  const [loop, setLoop] = useState<SrtLine>();
+  const [error, setError] = useState('');
+  const [screenError, setScreenError] = useState('');
+  const active = activeSubtitle(lines, time);
+  const current = lines[active];
+
+  useEffect(() => {
+    if (!media.file) return;
+    const url = URL.createObjectURL(media.file);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [media.file]);
+
+  useEffect(() => {
+    if (!track) return;
+    let cancelled = false;
+    setError('');
+    void readSubtitles(track).then(result => {
+      if (!cancelled) setLines(result);
+    }, cause => {
+      if (!cancelled) {
+        setLines([]);
+        setError(cause instanceof Error ? cause.message : '无法读取这个字幕文件。');
+      }
+    });
+    return () => { cancelled = true; };
+  }, [track]);
+
+  useEffect(() => {
+    if (follow) activeRow.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [active, follow]);
+
+  useEffect(() => {
+    if (!visible) video.current?.pause();
+  }, [visible]);
+
+  /** 将时间限制在当前媒体范围内。 */
+  function seek(next: number) {
+    const player = video.current;
+    if (!player || !Number.isFinite(player.duration)) return;
+    player.currentTime = Math.max(0, Math.min(next, player.duration));
+    setTime(player.currentTime);
+    onPosition(player.currentTime);
+  }
+
+  /** 浏览器拒绝播放时保留操作提示。 */
+  function toggle() {
+    const player = video.current;
+    if (!player) return;
+    if (player.paused) void player.play().catch(() => setScreenError('无法播放此文件。可尝试浏览器支持的 MP4、WebM 或音频格式。'));
+    else player.pause();
+  }
+
+  /** 定位到指定字幕，并在手动切换句子时退出旧句循环。 */
+  function seekLine(line: SrtLine) {
+    setLoop(undefined);
+    seek(line.start);
+  }
+
+  /** 当前句循环播放，首次开启时先定位到所选语境。 */
+  function toggleLoop() {
+    if (loop) { setLoop(undefined); return; }
+    const line = current ?? lines.find(item => item.start > time);
+    if (!line) return;
+    setLoop(line);
+    seek(line.start);
+  }
+
+  /** 使用浏览器全屏 API，让下面的字幕与控制栏同时进入全屏。 */
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await stage.current?.requestFullscreen();
+    } catch {
+      setScreenError('当前浏览器无法切换到全屏。');
+    }
+  }
+
+  /** 忽略表单和按钮的键盘事件，保留播放器快捷键。 */
+  function shortcut(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey ||
+      (event.target instanceof Element && event.target.closest('input, select, textarea, button, [contenteditable]'))) return;
+    if (event.key === ' ') toggle();
+    else if (event.key === 'ArrowLeft') seek(time - 5);
+    else if (event.key === 'ArrowRight') seek(time + 5);
+    else if (event.key.toLowerCase() === 'r') toggleLoop();
+    else if (event.key.toLowerCase() === 'f') void fullscreen();
+    else return;
+    event.preventDefault();
+  }
+
+  return <section className="browser-player" onKeyDown={shortcut} aria-label="播放器">
+    <header className="browser-player-bar">
+      <button className="media-icon" type="button" onClick={onBack} aria-label="返回媒体库"><ArrowLeft size={19} /></button>
+      <h1 title={media.name}>{media.title}</h1>
+      <button className="media-command" type="button" onClick={onOpen}><FilePlus2 size={16} /> 打开文件</button>
+    </header>
+    <div className="browser-player-grid">
+      <div className="browser-stage" ref={stage} tabIndex={0} aria-label="播放与字幕控制">
+        <div className="browser-screen">
+          {media.audio && <div className="browser-audio" aria-hidden="true"><Music2 size={46} /></div>}
+          <video ref={video} src={media.sample ?? (src || undefined)} poster={media.poster} playsInline preload="metadata"
+            className={media.audio ? 'browser-audio-media' : undefined} aria-label={media.title}
+            onClick={toggle}
+            onError={() => setScreenError('浏览器无法解码该媒体。请尝试 MP4、WebM 或常见音频格式。')}
+            onLoadedMetadata={event => {
+              const player = event.currentTarget;
+              setDuration(Number.isFinite(player.duration) ? player.duration : 0);
+              seek(startAt);
+            }}
+            onPlaying={() => setPaused(false)} onPause={() => setPaused(true)}
+            onTimeUpdate={event => {
+              const player = event.currentTarget;
+              if (loop && !player.paused && player.currentTime >= loop.end) player.currentTime = loop.start;
+              setTime(player.currentTime);
+              onPosition(player.currentTime);
+            }}
+            onSeeked={event => onPosition(event.currentTarget.currentTime)}
+            onVolumeChange={event => { setMute(event.currentTarget.muted); setVolume(event.currentTarget.volume); }} />
+          {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label="播放视频"><Play size={27} fill="currentColor" /></button>}
+        </div>
+        {screenError && <p role="alert" className="media-alert">{screenError}</p>}
+        <div className="browser-controls">
+          <input type="range" min="0" step=".01" max={duration || 1} value={Math.min(time, duration)}
+            aria-label="播放进度" disabled={!duration} onChange={event => seek(Number(event.target.value))} />
+          <div className="browser-control-row">
+            <button className="media-icon" type="button" title="上一句" aria-label="上一句"
+              disabled={!lines.length} onClick={() => seekLine(lines[Math.max(0, lines.findLastIndex(line => line.start < time - .25))])}><SkipBack size={19} /></button>
+            <button className="media-icon" type="button" title="播放或暂停（空格）" aria-label={paused ? '播放' : '暂停'}
+              onClick={toggle}>{paused ? <Play size={21} /> : <Pause size={21} />}</button>
+            <button className="media-icon" type="button" title="下一句" aria-label="下一句"
+              disabled={!lines.some(line => line.start > time + .16)}
+              onClick={() => { const next = lines.find(line => line.start > time + .16); if (next) seekLine(next); }}><SkipForward size={19} /></button>
+            <span className="browser-time">{mediaTime(time)} / {mediaTime(duration)}</span>
+            <div className="browser-spacer" />
+            <button className="media-icon" type="button" aria-label={mute ? '取消静音' : '静音'} title="静音"
+              onClick={() => { if (video.current) video.current.muted = !mute; }}>{mute ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+            <input className="browser-volume" type="range" min="0" max="1" step=".02" value={mute ? 0 : volume} aria-label="音量"
+              onChange={event => { if (video.current) { video.current.muted = false; video.current.volume = Number(event.target.value); } }} />
+            <select value={speed} aria-label="播放倍速" onChange={event => {
+              const next = Number(event.target.value);
+              if (video.current) video.current.playbackRate = next;
+              setSpeed(next);
+            }}>{speeds.map(value => <option key={value} value={value}>{value}×</option>)}</select>
+            <button className="media-icon" type="button" title="单句循环（R）" aria-label="单句循环" aria-pressed={Boolean(loop)}
+              disabled={!lines.length} onClick={toggleLoop}><Repeat2 size={19} /></button>
+            <button className="media-icon" type="button" title="全屏（F）" aria-label="全屏" onClick={() => void fullscreen()}><Maximize size={18} /></button>
+          </div>
+        </div>
+        {captionMode !== 'off' && <div className="browser-current-cue">
+          {current ? <>
+            {captionMode !== 'zh' && current.contentEn && <strong lang="en">{current.contentEn}</strong>}
+            {captionMode !== 'en' && current.contentZh && <p>{current.contentZh}</p>}
+          </> : <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '添加外挂字幕即可逐句学习'}</p>}
+        </div>}
+      </div>
+      <aside className="browser-transcript" aria-label="字幕列表">
+        <div className="browser-subtitle-bar">
+          <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2></div>
+          <button className="media-icon" type="button" onClick={() => subtitlePicker.current?.click()}
+            title="添加外挂字幕" aria-label="添加外挂字幕"><FilePlus2 size={18} /></button>
+          <input ref={subtitlePicker} type="file" accept={subtitleAccept} hidden onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) { setTracks(previous => [...previous, file]); setTrack(file); setLoop(undefined); }
+          }} />
+        </div>
+        <div className="browser-subtitle-tools">
+          {tracks.length > 1 && <select value={tracks.indexOf(track)} aria-label="字幕文件" onChange={event => {
+            setTrack(tracks[Number(event.target.value)]); setLoop(undefined);
+          }}>{tracks.map((file, index) => <option key={index} value={index}>{file.name}</option>)}</select>}
+          <select aria-label="显示字幕语言" value={captionMode} onChange={event => setCaptionMode(event.target.value as CaptionMode)}>
+            <option value="both">双语字幕</option><option value="en">仅英文</option><option value="zh">仅中文</option><option value="off">关闭画面字幕</option>
+          </select>
+          <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> 跟随播放</label>
+        </div>
+        {error && <p role="alert" className="media-alert">{error}</p>}
+        {lines.length ? <div className="browser-cue-list">
+          {lines.map((line, index) => <button key={index} type="button" ref={index === active ? activeRow : undefined}
+            className="browser-cue" aria-current={index === active ? 'true' : undefined} onClick={() => seekLine(line)}>
+            <time>{mediaTime(line.start)}</time><span>
+              {captionMode !== 'zh' && line.contentEn && <strong lang="en">{line.contentEn}</strong>}
+              {captionMode !== 'en' && line.contentZh && <small>{line.contentZh}</small>}
+            </span>
+          </button>)}
+        </div> : <div className="browser-no-cues"><Captions size={26} /><p>还没有字幕</p>
+          <button className="media-command" type="button" onClick={() => subtitlePicker.current?.click()}>打开 SRT / VTT / ASS</button></div>}
+      </aside>
+    </div>
+  </section>;
+}

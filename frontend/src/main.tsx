@@ -5,6 +5,7 @@ import { ApiError, request } from './api';
 import type { Action, Answer, Cue, Progress, Rating, Task } from './api';
 import './style.css';
 import { AccountPage, readMailLink } from './account';
+import { MediaLibrary } from './media/library';
 
 const ratingLabels: Record<Rating, string> = { forgot: '忘记', unsure: '模糊', remembered: '记得' };
 const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -143,7 +144,7 @@ function Report({ state, cues, onBack }: { state: Progress; cues: Cue[]; onBack:
 }
 
 /** 串联视频、练习与报告，并在重试时复用操作编号。 */
-function Workspace({ initial, signOut }: { initial: Task; signOut: () => void }) {
+function Workspace({ initial, signOut, onLibrary }: { initial: Task; signOut: () => void; onLibrary: () => void }) {
   const [task, setTask] = useState(initial);
   const [report, setReport] = useState(() => location.hash === '#report');
   const [busy, setBusy] = useState(false);
@@ -156,7 +157,7 @@ function Workspace({ initial, signOut }: { initial: Task; signOut: () => void })
 
   /** 刷新页面时保留当前视图，进度始终从服务端读取。 */
   function showReport(open: boolean) {
-    history.replaceState(null, '', open ? '#report' : location.pathname + location.search);
+    history.replaceState(null, '', open ? '#report' : '#course');
     setReport(open);
     window.scrollTo(0, 0);
   }
@@ -226,7 +227,7 @@ function Workspace({ initial, signOut }: { initial: Task; signOut: () => void })
 
   return <>
     <header className="topbar"><div className="wrap top-inner">
-      <button className="brand" onClick={() => showReport(false)}><Captions size={24} /> CueLearn</button>
+      <button className="brand" onClick={onLibrary}><Captions size={24} /> CueLearn</button>
       <nav aria-label="学习导航"><button aria-current={!report ? 'page' : undefined} onClick={() => showReport(false)}>学习任务</button>
         <button aria-current={report ? 'page' : undefined} onClick={() => showReport(true)}>我的报告</button></nav>
       <button className="text-button logout" disabled={locked} onClick={() => void logout()}><LogOut size={17} /> 退出</button>
@@ -267,6 +268,7 @@ function App() {
   const [task, setTask] = useState<Task | null>();
   const [bootError, setBootError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [hash, setHash] = useState(() => location.hash);
   useEffect(() => {
     if (openedMailLink) return;
     const controller = new AbortController();
@@ -277,11 +279,27 @@ function App() {
     });
     return () => controller.abort();
   }, [attempt, openedMailLink]);
+  useEffect(() => {
+    const sync = () => setHash(location.hash);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  /** 切换播放器工作台与原课程演示的路由。 */
+  function navigate(target: string) {
+    history.pushState(null, '', target || location.pathname + location.search);
+    setHash(target);
+    window.scrollTo(0, 0);
+  }
   if (openedMailLink && !task) return <AccountPage onLogin={setTask} />;
   if (task === undefined) return <main className="wrap loading"><div className="brand"><Captions size={24} /> CueLearn</div>
     {bootError ? <><p role="alert">{bootError}</p><button onClick={() => { setBootError(''); setAttempt(attempt + 1); }}>重试</button></> : <p role="status">正在载入学习任务…</p>}
   </main>;
-  return task ? <Workspace initial={task} signOut={() => setTask(null)} /> : <AccountPage onLogin={setTask} />;
+  if (!task) return <AccountPage onLogin={setTask} />;
+  const course = hash === '#course' || hash === '#report';
+  return <>
+    <div hidden={course}><MediaLibrary lesson={task.lesson} visible={!course} onCourse={() => navigate('#course')} onSignOut={() => setTask(null)} /></div>
+    {course && <Workspace initial={task} signOut={() => setTask(null)} onLibrary={() => navigate('')} />}
+  </>;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
