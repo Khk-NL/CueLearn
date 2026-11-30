@@ -235,7 +235,8 @@ def create_app(
     @api.get("/api/task")
     def task(owner: Annotated[str, Depends(session)]) -> dict:
         with storage.connect() as db:
-            return {"lesson": LESSON, "state": lesson_state(storage.events(db, owner, LESSON["id"]))}
+            return {"lesson": LESSON, "state": lesson_state(storage.events(db, owner, LESSON["id"])),
+                    "browserProfile": owner}
 
     @api.post("/api/task/events")
     def record(action: Action, owner: Annotated[str, Depends(session)]) -> dict:

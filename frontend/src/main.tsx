@@ -298,7 +298,8 @@ function App() {
   if (!task) return <AccountPage onLogin={setTask} />;
   const course = hash === '#course' || hash === '#report';
   return <>
-    <div hidden={course}><MediaLibrary lesson={task.lesson} visible={!course} onCourse={() => navigate('#course')} onSignOut={() => setTask(null)} /></div>
+    <div hidden={course}><MediaLibrary key={task.browserProfile} profile={task.browserProfile} lesson={task.lesson}
+      visible={!course} onCourse={() => navigate('#course')} onSignOut={() => setTask(null)} /></div>
     {course && <Workspace task={task} onProgress={state => setTask(previous => previous && { ...previous, state })}
       signOut={() => setTask(null)} onLibrary={() => navigate('')} />}
   </>;

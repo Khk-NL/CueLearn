@@ -17,8 +17,8 @@ export type Progress = {
   question: Question | null;
   nextStep: string;
 };
-/** 任务及本人学习状态。 */
-export type Task = { lesson: Lesson; state: Progress };
+/** 任务、本人学习状态和隔离浏览器记录用的匿名标识。 */
+export type Task = { lesson: Lesson; state: Progress; browserProfile: string };
 /** 页面可提交的事件输入。 */
 export type Action =
   | { kind: 'save' }

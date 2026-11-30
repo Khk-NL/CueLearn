@@ -36,7 +36,7 @@ export function indexMedia(files: File[]): BrowserMedia[] {
         (basename === stem.toLowerCase() || basename.startsWith(stem.toLowerCase() + '.'));
     });
     return {
-      id: JSON.stringify([relative, file.size, file.lastModified]),
+      id: JSON.stringify([file.name, file.size, file.lastModified]),
       name: relative, title: stem, file, audio: audioExtensions.test(file.name) || file.type.startsWith('audio/'),
       subtitles: matches.length > 0 ? matches : (result.length === 1 ? subtitles : []),
     };
