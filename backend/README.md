@@ -23,8 +23,23 @@ uv run uvicorn backend.main:app --host 127.0.0.1 --port 8012
 | `CUELEARN_POCKETBASE_URL` | PocketBase 账号服务地址，默认 `http://127.0.0.1:8090` |
 | `CUELEARN_WEB_DB` | SQLite 文件，默认 `.local/web/learn.db`。服务启动时建表 |
 | `CUELEARN_WEB_SECURE_COOKIE` | HTTPS 部署设为 `1` |
+| `CUELEARN_WEB_INVITE_CODE` | 设置 16 到 200 字符的私密邀请码后开放注册。留空时可用已有账号登录 |
+| `CUELEARN_WEB_EMAIL` | SMTP 和网页邮件链接验收通过后设为 `1`。启用后要求普通账号先验证邮箱 |
 
 同域提供网页、媒体和 API。需要云端演示时，给 SQLite 配置持久化目录，经受控的 HTTPS 入口提供服务，并在部署端配置普通账号及登录限流。旧课程服务 `app.main:app` 仍用于本机实验。对外入口应指向 `backend.main:app`。
+
+## 注册和账号邮件
+
+邀请码注册使用 PocketBase 的 `users` 集合。PocketBase 与网页后端部署在同一台机器时，让 PocketBase 只监听回环地址，避免直接调用其创建用户接口绕过网页邀请码。注册需要允许此集合创建普通用户，保持默认的新账号权限限制。管理员在 PocketBase 后台单独管理。
+
+需要开启邮箱验证和密码重置时，按以下顺序配置：
+
+1. 先为网页配置能从浏览器直接访问的 HTTPS 地址。在 PocketBase 的 Application settings 中把应用 URL 改为该网页地址，设置发件人名称和由邮件服务商授权的发件地址。
+2. 在 Mail settings 启用 SMTP，根据服务商文档填入主机、端口、加密方式和认证信息，使用后台提供的测试邮件检查投递。
+3. 在 `users` 的邮件模板中，把验证链接设为 `{APP_URL}/#verify={TOKEN}`，把密码重置链接设为 `{APP_URL}/#reset={TOKEN}`。应用 URL 末尾不加斜杠。邮件令牌由 PocketBase 生成和校验。
+4. 对通过线下方式确认的演示账号，在后台核对邮箱状态。启用 `CUELEARN_WEB_EMAIL=1` 后，使用一个能收信的普通账号走通注册、确认邮箱、登录及密码重置。
+
+没有邮件服务时，可以通过邀请码注册并直接登录。密码需 12 至 64 个字符，且不超过 72 字节。SMTP 凭据、邀请码与演示账号密码放在部署环境或私有文件中。
 
 ## 答辩路径
 

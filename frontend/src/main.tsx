@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, Captions, Check, CircleHelp, ClipboardList, Film, LogOut, Play, RotateCcw } from 'lucide-react';
 import { ApiError, request } from './api';
 import type { Action, Answer, Cue, Progress, Rating, Task } from './api';
 import './style.css';
+import { AccountPage, readMailLink } from './account';
 
 const ratingLabels: Record<Rating, string> = { forgot: '忘记', unsure: '模糊', remembered: '记得' };
 const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -17,43 +17,6 @@ function stamp(seconds: number) {
 /** 从未知错误中提取能帮助用户继续操作的提示。 */
 function message(error: unknown) {
   return error instanceof ApiError ? error.message : '连接中断，请重试这次操作。';
-}
-
-/** 由 PocketBase 普通账号进入同一套练习。 */
-function Login({ onLogin }: { onLogin: (task: Task) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  /** 验证账号后载入该账号的任务和进度。 */
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setBusy(true);
-    setError('');
-    try {
-      await request('session', 'POST', { identity: fields.get('identity'), password: fields.get('password') });
-      onLogin(await request<Task>('task'));
-    } catch (cause) {
-      setError(message(cause));
-    } finally { setBusy(false); }
-  }
-  return <main className="login">
-    <div className="login-lesson">
-      <div className="brand"><Captions size={28} /> CueLearn</div>
-      <div className="login-copy"><p>视频语境学习</p><h1>在句子里<br />读懂一个词。</h1>
-        <blockquote>Words are easier to remember <em>in context.</em></blockquote></div>
-      <div className="login-foot"><Film size={18} /> 本轮学习材料 · context 与 contest</div>
-    </div>
-    <div className="login-form">
-      <form onSubmit={submit}>
-        <h2>开始学习</h2><p>使用课程提供的学习账号登录。</p>
-        <p className="muted">收藏、作答和回看会关联到此账号，用于恢复进度和生成个人报告。</p>
-        <label>账号<input name="identity" autoComplete="username" required maxLength={254} /></label>
-        <label>密码<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
-        {error && <p role="alert" className="error">{error}</p>}
-        <button className="primary" disabled={busy}>{busy ? '正在登录…' : '登录并进入任务'} <ArrowRight size={17} /></button>
-      </form>
-    </div>
-  </main>;
 }
 
 /** 仅累计当前练习实际在前台显示的时间。 */
@@ -300,10 +263,12 @@ function Workspace({ initial, signOut }: { initial: Task; signOut: () => void })
 
 /** 恢复浏览器会话，未登录时展示登录页。 */
 function App() {
+  const [openedMailLink] = useState(() => Boolean(readMailLink()));
   const [task, setTask] = useState<Task | null>();
   const [bootError, setBootError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (openedMailLink) return;
     const controller = new AbortController();
     request<Task>('task', 'GET', undefined, controller.signal).then(setTask).catch(cause => {
       if (controller.signal.aborted) return;
@@ -311,11 +276,12 @@ function App() {
       else setBootError(message(cause));
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, openedMailLink]);
+  if (openedMailLink && !task) return <AccountPage onLogin={setTask} />;
   if (task === undefined) return <main className="wrap loading"><div className="brand"><Captions size={24} /> CueLearn</div>
     {bootError ? <><p role="alert">{bootError}</p><button onClick={() => { setBootError(''); setAttempt(attempt + 1); }}>重试</button></> : <p role="status">正在载入学习任务…</p>}
   </main>;
-  return task ? <Workspace initial={task} signOut={() => setTask(null)} /> : <Login onLogin={setTask} />;
+  return task ? <Workspace initial={task} signOut={() => setTask(null)} /> : <AccountPage onLogin={setTask} />;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

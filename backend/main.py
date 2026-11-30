@@ -1,16 +1,13 @@
 """只公开面向登录学习者的网页接口。"""
 
-import json
-import hashlib
+import hmac
 import os
 import secrets
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request as HttpRequest, urlopen
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -19,19 +16,16 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.accounts import (
+    Accounts, Confirmation, Credentials, MailAddress, PasswordReset, Registration,
+    account_key, check_password, reset_account,
+)
 from backend.lesson import LESSON, QUESTIONS, public_question
 from backend.storage import WebStorage
 
 ROOT = Path(__file__).resolve().parents[1]
 COOKIE = "cuelearn_w9"
 SESSION_SECONDS = 8 * 60 * 60
-
-
-class Login(BaseModel):
-    """登录请求由 PocketBase 普通用户集合验证。"""
-
-    identity: str = Field(min_length=1, max_length=254)
-    password: str = Field(min_length=1, max_length=256)
 
 
 class Event(BaseModel):
@@ -64,29 +58,6 @@ class Source(Event):
 
 
 Action = Annotated[SaveWord | Review | Answer | Source, Field(discriminator="kind")]
-
-
-def authenticate(base: str, login: Login) -> str:
-    """登录普通 PocketBase 用户，只取账号标识并丢弃上游令牌。"""
-    req = HttpRequest(
-        base + "/api/collections/users/auth-with-password",
-        method="POST",
-        headers={"Content-Type": "application/json"},
-        data=json.dumps(login.model_dump()).encode(),
-    )
-    try:
-        with urlopen(req, timeout=5) as response:
-            data = json.load(response)
-        account = data["record"]["id"]
-        if not isinstance(account, str) or not account:
-            raise ValueError("Missing account identifier")
-        return hashlib.sha256(f"{base}\0{account}".encode()).hexdigest()
-    except HTTPError as exc:
-        if exc.code in (400, 401, 403):
-            raise HTTPException(401, "账号或密码不正确。") from exc
-        raise HTTPException(502, "账号服务暂不可用。") from exc
-    except (URLError, TimeoutError, ValueError, KeyError, TypeError) as exc:
-        raise HTTPException(502, "账号服务暂不可用。") from exc
 
 
 def lesson_state(events: list[dict]) -> dict:
@@ -164,6 +135,11 @@ def create_app(
     if (origin.scheme != "https" and (origin.scheme != "http" or origin.hostname not in ("127.0.0.1", "localhost", "::1"))
             or not origin.hostname or origin.username or origin.password or origin.path or origin.query or origin.fragment):
         raise ValueError("CUELEARN_POCKETBASE_URL 必须是本机 HTTP 或 HTTPS 服务来源。")
+    accounts = Accounts(pb)
+    invite = os.environ.get("CUELEARN_WEB_INVITE_CODE", "")
+    if invite and not 16 <= len(invite) <= 200:
+        raise ValueError("CUELEARN_WEB_INVITE_CODE 长度必须为 16 至 200 字符。")
+    email_enabled = os.environ.get("CUELEARN_WEB_EMAIL") == "1"
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -187,9 +163,56 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @api.get("/api/account/options")
+    def account_options() -> dict[str, bool]:
+        """告知网页当前开放的账号操作。"""
+        return {"registration": bool(invite), "email": email_enabled}
+
+    @api.post("/api/account/register", status_code=201)
+    def register(form: Registration) -> dict[str, bool]:
+        """用邀请码创建普通账号，邮箱验证由 PocketBase 处理。"""
+        if not invite:
+            raise HTTPException(404, "此站点尚未开放注册。")
+        if not hmac.compare_digest(form.invite.strip().encode(), invite.encode()):
+            raise HTTPException(403, "邀请码不正确。")
+        check_password(form.password, form.password_confirm)
+        accounts.post("records", {
+            "email": form.email, "password": form.password, "passwordConfirm": form.password_confirm,
+        }, "无法注册。请确认邮箱可用，或使用已有账号登录。", status=422)
+        return {"created": True}
+
+    def accept_email_requests() -> None:
+        """邮件服务配置完成后才接受邮件与令牌请求。"""
+        if not email_enabled:
+            raise HTTPException(404, "此站点尚未启用账号邮件。")
+
+    @api.post("/api/account/mail/{kind}")
+    def request_account_email(kind: Literal["verification", "password-reset"], form: MailAddress,
+                              _enabled: Annotated[None, Depends(accept_email_requests)]) -> dict[str, bool]:
+        """请求账号邮件，响应不透露邮箱是否处于可发送状态。"""
+        accounts.post(f"request-{kind}", {"email": form.email}, "无法请求邮件，请检查邮箱后重试。")
+        return {"accepted": True}
+
+    @api.post("/api/account/verify")
+    def confirm_email(form: Confirmation, _enabled: Annotated[None, Depends(accept_email_requests)]) -> dict[str, bool]:
+        """让 PocketBase 校验邮箱验证令牌。"""
+        accounts.post("confirm-verification", {"token": form.token}, "验证链接无效或已过期。")
+        return {"verified": True}
+
+    @api.post("/api/account/reset-password")
+    def confirm_reset(form: PasswordReset, _enabled: Annotated[None, Depends(accept_email_requests)]) -> dict[str, bool]:
+        """重置密码成功后撤销该账号的网页会话。"""
+        check_password(form.password, form.password_confirm)
+        account = reset_account(form.token)
+        accounts.post("confirm-password-reset", {
+            "token": form.token, "password": form.password, "passwordConfirm": form.password_confirm,
+        }, "重置链接无效或已过期。")
+        storage.close_account_sessions(account_key(pb, account))
+        return {"reset": True}
+
     @api.post("/api/session")
-    def sign_in(login: Login, request: Request, response: Response) -> dict[str, bool]:
-        owner = authenticate(pb, login)
+    def sign_in(login: Credentials, request: Request, response: Response) -> dict[str, bool]:
+        owner = accounts.authenticate(login, require_verified=email_enabled)
         if old_token := request.cookies.get(COOKIE):
             storage.close_session(old_token)
         now = int(time.time())

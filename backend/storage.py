@@ -68,6 +68,11 @@ class WebStorage:
         with self.connect() as db:
             db.execute("DELETE FROM web_sessions WHERE digest = ?", (self.digest(token),))
 
+    def close_account_sessions(self, owner: str):
+        """在密码重置后撤销账号的所有网页会话。"""
+        with self.connect() as db:
+            db.execute("DELETE FROM web_sessions WHERE owner = ?", (owner,))
+
     @staticmethod
     def events(db, owner: str, lesson: str) -> list[dict]:
         """读取本人当前任务的持久化事件。"""

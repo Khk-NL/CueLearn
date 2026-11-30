@@ -23,7 +23,7 @@ button, input { border: 1px solid var(--line); border-radius: 7px; color: inheri
 button { padding: 9px 13px; }
 input:not([type="radio"]) { min-height: 43px; padding: 7px 10px; }
 .wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
-.brand, .primary, .secondary, .text-button, .panel-title, .section-name, .hint, .saved-line, .login-foot { display: inline-flex; align-items: center; gap: 9px; }
+.brand, .primary, .secondary, .text-button, .panel-title, .section-name, .hint, .saved-line { display: inline-flex; align-items: center; gap: 9px; }
 .brand { border: 0; padding: 0; background: transparent; font-weight: 760; font-size: 1.25rem; letter-spacing: -.045em; }
 .brand svg { color: var(--accent); }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 650; justify-content: center; }
@@ -89,26 +89,9 @@ input[type="radio"] { accent-color: var(--accent); }
 .notice { margin-top: 14px; padding: 10px 14px; border-radius: 7px; }
 .notice button { margin-left: 10px; }
 .error { color: #862d2a; background: #fff1ef; }
-.login { min-height: 100svh; display: grid; grid-template-columns: 1.2fr 1fr; }
-.login-lesson { background: #173633; color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(30px, 6vw, 84px); gap: 38px; }
-.login-lesson .brand svg, .login-lesson em { color: #a7d8c4; }
-.login-copy p { color: #b4d6c9; margin-bottom: 12px; }
-.login-copy h1 { font-size: clamp(2.4rem, 6.5vw, 5.5rem); font-weight: 660; }
-blockquote { font-family: Georgia, serif; font-size: clamp(1.1rem, 2.8vw, 1.7rem); line-height: 1.45; margin: 22px 0 0; }
-.login-foot { color: #b4d6c9; font-size: .9rem; }
-.login-form { display: grid; place-items: center; padding: 32px; }
-.login-form form { width: min(100%, 350px); }
-.login-form h2 { font-size: 1.8rem; }
-.login-form p { color: var(--muted); }
-.login-form label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px; }
-.login-form .primary { margin-top: 6px; width: 100%; }
-.login-form .error { padding: 8px; color: #862d2a; }
 @media (max-width: 720px) {
   .wrap { width: calc(100% - 28px); }
-  .login, .task-grid, .report-grid { grid-template-columns: 1fr; }
-  .login { min-height: auto; }
-  .login-lesson { padding: 24px; gap: 26px; }
-  .login-copy h1 br { display: none; }
+  .task-grid, .report-grid { grid-template-columns: 1fr; }
   .top-inner { gap: 5px; }
   nav button, .logout { padding-inline: 6px; font-size: .87rem; }
   .brand { font-size: 1.02rem; }
