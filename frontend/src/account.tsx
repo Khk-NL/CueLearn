@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Captions, Eye, EyeOff, Film, Mail, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Captions, Eye, EyeOff, Film, Mail, MousePointer2, Play } from 'lucide-react';
+import { AccountParticles } from './account-particles';
 import { ApiError, request } from './api';
 import type { Task } from './api';
 import './account.css';
@@ -135,6 +136,7 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
   }
 
   return <main className="account-page">
+    <AccountParticles />
     <LearningIntro />
     <section className="account-panel" aria-labelledby="account-form-title">
       <div className="account-card">
@@ -175,5 +177,6 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
         {optionsError && <p className="account-help" role="status">暂时无法获取注册与邮件设置。可以继续登录。</p>}
       </div>
     </section>
+    <p className="account-gesture"><MousePointer2 size={14} aria-hidden="true" /> 拖动背景，拨动粒子</p>
   </main>;
 }
