@@ -9,6 +9,8 @@
     "download": "zx ./scripts/download.mjs",
     "build:dictionary": "node scripts/build-dictionary.mjs",
     "start": "yarn run download && electron-forge start",
+    "web:build": "vite build frontend",
+    "web:dev": "vite frontend",
     "package": "yarn run download && electron-forge package",
     "make": "yarn run download && electron-forge make",
     "publish": "yarn run download && electron-forge publish",

@@ -1,0 +1,86 @@
+"""网页练习记录与会话存储，与本机匿名报表分开。"""
+
+import hashlib
+import json
+import sqlite3
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+class WebStorage:
+    """按登录账号和固定任务版本保存事件。"""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    @contextmanager
+    def connect(self):
+        """为单次操作开启事务连接。"""
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory = sqlite3.Row
+            with db:
+                yield db
+
+    def initialize(self):
+        """只新增本服务的表，重复启动保留记录。"""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS web_sessions (
+                    digest TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS web_events (
+                    id INTEGER PRIMARY KEY,
+                    owner TEXT NOT NULL,
+                    lesson TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    input TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(owner, lesson, request_id)
+                );
+                CREATE INDEX IF NOT EXISTS web_events_owner_lesson
+                    ON web_events(owner, lesson, id);
+            """)
+
+    @staticmethod
+    def digest(token: str) -> str:
+        """数据库仅保存会话令牌的散列。"""
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def create_session(self, token: str, owner: str, now: int, expires: int):
+        """登记新会话，同时删除已过期会话。"""
+        with self.connect() as db:
+            db.execute("DELETE FROM web_sessions WHERE expires <= ?", (now,))
+            db.execute("INSERT INTO web_sessions VALUES (?, ?, ?)", (self.digest(token), owner, expires))
+
+    def session_owner(self, token: str, now: int) -> str | None:
+        """从有效会话解析账号。"""
+        with self.connect() as db:
+            row = db.execute("SELECT owner FROM web_sessions WHERE digest = ? AND expires > ?",
+                             (self.digest(token), now)).fetchone()
+        return row["owner"] if row else None
+
+    def close_session(self, token: str):
+        """撤销当前浏览器会话。"""
+        with self.connect() as db:
+            db.execute("DELETE FROM web_sessions WHERE digest = ?", (self.digest(token),))
+
+    @staticmethod
+    def events(db, owner: str, lesson: str) -> list[dict]:
+        """读取本人当前任务的持久化事件。"""
+        rows = db.execute("SELECT kind, result, created_at FROM web_events WHERE owner = ? AND lesson = ? ORDER BY id",
+                          (owner, lesson)).fetchall()
+        return [{"kind": row["kind"], "at": row["created_at"], "order": order,
+                 **json.loads(row["result"])} for order, row in enumerate(rows)]
+
+    @staticmethod
+    def append(db, owner: str, lesson: str, request_id: str, kind: str, payload: str, result: dict):
+        """在已有事务中保存一条已验证的学习事件。"""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        db.execute(
+            "INSERT INTO web_events(owner, lesson, request_id, kind, input, result, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (owner, lesson, request_id, kind, payload, json.dumps(result, ensure_ascii=False), now),
+        )
