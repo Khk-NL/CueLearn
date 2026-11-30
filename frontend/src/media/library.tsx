@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle, Star } from 'lucide-react';
+import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle, Settings, Star } from 'lucide-react';
 import { ApiError, request } from '../api';
 import type { Lesson } from '../api';
 import { BrowserPlayer } from './player';
@@ -7,6 +7,8 @@ import { mediaKey, SavedLearning } from './learning';
 import type { ItemKind, LearningItem } from './learning';
 import { indexMedia, mediaAccept, mediaTime } from './files';
 import type { BrowserMedia } from './files';
+import { defaultPreferences, PlaybackSettings, readPreferences, storePreferences, SubtitleWorkbench } from './tools';
+import type { PlayerPreferences } from './tools';
 import './media.css';
 
 /** 登录后的文件库保留当前标签页已选择的本地文件。 */
@@ -21,9 +23,13 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
   const positions = useRef<Record<string, number>>({});
   const [library, setLibrary] = useState<BrowserMedia[]>([]);
   const [active, setActive] = useState<BrowserMedia>();
-  const [view, setView] = useState<'media' | ItemKind>('media');
+  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | ItemKind>('media');
   const [attach, setAttach] = useState<LearningItem>();
   const [error, setError] = useState('');
+  const [savedPreferences, setSavedPreferences] = useState(() => {
+    try { return { value: readPreferences(), error: '' }; }
+    catch { return { value: defaultPreferences, error: '无法读取此浏览器的播放设置。可在设置中心重新保存。' }; }
+  });
   const [leaving, setLeaving] = useState(false);
   const [resumeFrom, setResumeFrom] = useState(0);
 
@@ -88,6 +94,16 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
     setError('');
   }
 
+  /** 更新当前默认播放设置，并明确提示浏览器存储失败。 */
+  function updatePreferences(value: PlayerPreferences) {
+    try {
+      storePreferences(value);
+      setSavedPreferences({ value, error: '' });
+    } catch {
+      setSavedPreferences({ value, error: '浏览器禁止保存播放设置，本次页面刷新后需要重新设置。' });
+    }
+  }
+
   /** 撤销网页会话，父组件卸载本机文件和字幕状态。 */
   async function signOut() {
     setLeaving(true);
@@ -132,8 +148,10 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
         <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
         <button type="button" onClick={() => open(sampleMedia())} aria-current={active?.sample ? 'page' : undefined}><Captions size={17} /> 示例视频</button>
         <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
-        <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 生词本</button>
+        <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
+        <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
         <button type="button" onClick={onCourse}><BookOpen size={17} /> 课程演示</button>
+        <button type="button" onClick={() => changeView('settings')} aria-current={view === 'settings' ? 'page' : undefined}><Settings size={17} /> 设置中心</button>
       </nav>
       <div className="media-nav-foot">
         <a href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer"><Code2 size={17} /> 获取源代码</a>
@@ -142,13 +160,16 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
     </aside>
     <main className="media-content">
       {error && <p className="media-alert" role="alert">{error}</p>}
+      {savedPreferences.error && <p className="media-alert" role="alert">{savedPreferences.error}</p>}
       {attach && <div className="media-relink" role="status">
         <p>请选择「{attach.title}」的原视频。关联后将从收藏的时间点播放。</p>
         <button className="media-command" onClick={chooseFiles}><FolderOpen size={16} /> 重新选择原视频</button>
         <button className="library-example" onClick={() => setAttach(undefined)}>取消</button>
       </div>}
-      {view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
-        active ? <BrowserPlayer key={active.id} media={active} startAt={resumeFrom} visible={visible} onBack={() => setActive(undefined)}
+      {view === 'settings' ? <PlaybackSettings preferences={savedPreferences.value} onChange={updatePreferences} /> :
+        view === 'subtitle' ? <SubtitleWorkbench /> :
+        view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
+        active ? <BrowserPlayer key={active.id} media={active} startAt={resumeFrom} visible={visible} preferences={savedPreferences.value} onBack={() => setActive(undefined)}
         onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }} />
         : library.length ? <div className="library-recent">
           <header className="library-quick">

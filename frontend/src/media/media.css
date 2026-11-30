@@ -118,6 +118,27 @@
 .saved-learning li p { margin: 3px 0 0; overflow-wrap: anywhere; }
 .saved-meta { color: var(--media-muted); font-size: .82rem; margin-left: 10px; }
 .saved-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.saved-filters { display: flex; gap: 7px; margin-bottom: 12px; }
+.saved-filters [aria-pressed="true"] { background: var(--highlight); color: var(--accent); }
+.saved-learning .ratings { margin-top: 6px; }
+.saved-learning li .saved-meta { color: var(--media-muted); font-size: .82rem; }
+.media-tool { width: min(100%, 940px); }
+.media-tool h1 { display: flex; align-items: center; gap: 9px; font-size: 1.42rem; }
+.media-tool-bar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 12px 0 16px; }
+.media-tool-bar > span { color: var(--media-muted); font-size: .88rem; }
+.media-tool-card, .subtitle-editor-list li { border: 1px solid var(--media-line); border-radius: 11px; padding: 15px 17px; background: #fff; }
+.media-tool-card { max-width: 565px; }
+.media-tool-card label, .subtitle-editor-tools label, .subtitle-editor-list label { display: flex; align-items: center; gap: 9px; font-size: .87rem; }
+.media-tool-card label { justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--media-line); }
+.media-tool-card > button { margin-top: 9px; }
+.media-tool input[type="range"], .media-tool input[type="checkbox"] { accent-color: var(--focus); }
+.media-tool input[type="number"] { width: 85px; }
+.media-tool input:not([type="checkbox"], [type="range"]) { min-height: 35px; }
+.media-tool textarea { background: #fff; color: var(--media-ink); border: 1px solid var(--media-line); border-radius: 6px; padding: 6px 8px; width: 100%; resize: vertical; font: inherit; }
+.subtitle-editor-list { list-style: none; display: grid; gap: 9px; padding: 0; }
+.subtitle-editor-list li { display: grid; gap: 7px; }
+.subtitle-editor-list .saved-meta { margin-left: 0; }
+.subtitle-editor-times { display: flex; flex-wrap: wrap; gap: 11px; }
 @media (max-width: 1000px) {
   .media-shell { grid-template-columns: 164px minmax(0, 1fr); }
   .media-nav { padding-left: 13px; }

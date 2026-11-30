@@ -4,7 +4,7 @@
 
 CueLearn 基于 [solidSpoon/DashPlayer](https://github.com/solidSpoon/DashPlayer) 的代码开发。现有视频播放、字幕与本地学习基础来自上游；本仓库新增 PocketBase 账号、生词语境复习和学习笔记本等课程功能。仓库独立维护，不代表上游项目发布或支持。
 
-网页工作台沿用原项目媒体库、最近观看和播放器字幕分栏的布局。网页直接复用 `app/desktop/common/utils/subtitle/` 中的字幕解析与时间格式代码，并由 `frontend/src/media/` 负责浏览器文件选择和播放。网页和桌面的对应源码均在本仓库，网页登录后的导航提供源码入口。
+网页工作台沿用原项目媒体库、最近观看和播放器字幕分栏的布局。网页直接复用 `app/desktop/common/utils/subtitle/` 中的解析、时间格式、切词和字幕导出代码，以及 `app/desktop/backend/services/learning/reviewSchedule.ts` 中的到期排程。由 `frontend/src/media/` 负责浏览器文件选择和播放。网页和桌面的对应源码均在本仓库，网页登录页和工作台都提供源码入口。
 
 其他项目的复用评估与当前集成状态见[产品定位与开源复用路线](docs/product-positioning.md)。复习排程通过 npm 依赖使用 [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 5.4.2，其 MIT 许可保存在 [third_party/ts-fsrs-LICENSE](third_party/ts-fsrs-LICENSE)。目前没有复制 Open Notebook、Anki 或 OpenKoto 的代码；将来实际引入时，按具体版本和文件补充来源、修改与许可记录。
 

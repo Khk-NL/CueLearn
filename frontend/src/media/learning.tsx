@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Bookmark, Play, Star, Trash2, X } from 'lucide-react';
 import { splitWords } from '@/common/utils/subtitle/tokenize';
 import type { SrtLine } from '@/common/utils/subtitle/types';
+import { deriveReviewDue } from '@/backend/services/learning/reviewSchedule';
+import type { ReviewOccurrence } from '@/backend/services/learning/reviewSchedule';
 import { ApiError, request } from '../api';
+import type { Rating } from '../api';
 import { mediaTime } from './files';
 import type { BrowserMedia } from './files';
 
@@ -12,10 +15,13 @@ export type ItemKind = 'moment' | 'word';
 export type LearningItem = {
   id: number; kind: ItemKind; media_key: string; title: string;
   start: number; end: number; english: string; chinese: string; word: string;
+  reviews?: ReviewOccurrence[];
 };
 /** 内置 ECDICT 返回的原始词形、音标和中文释义。 */
 type Definition = { word: string; phonetic: string; meanings: string[] };
 const mediaKeys = new WeakMap<File, Promise<string>>();
+const reviewLabels: Record<Rating, string> = { forgot: '忘记', unsure: '模糊', remembered: '记得' };
+const dueDate = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** 媒体标识留在浏览器，服务端只接收散列。 */
 export function mediaKey(media: BrowserMedia) {
@@ -42,6 +48,30 @@ function learningError(error: unknown) {
   return error instanceof ApiError ? error.message : '暂时无法完成，请检查连接后重试。';
 }
 
+/** 根据当前词获取释义，切词或关闭弹层时取消旧查询。 */
+function useDefinition(word: string) {
+  const [state, setState] = useState<{ word: string; definition?: Definition; error?: string }>();
+  useEffect(() => {
+    if (!word) return;
+    const controller = new AbortController();
+    void request<Definition>('media/dictionary?word=' + encodeURIComponent(word), 'GET', undefined, controller.signal)
+      .then(definition => {
+        if (!controller.signal.aborted) setState({ word, definition });
+      }, cause => {
+        if (!controller.signal.aborted) setState({ word, error: learningError(cause) });
+      });
+    return () => controller.abort();
+  }, [word]);
+  return state?.word === word ? state : undefined;
+}
+
+/** 复习揭晓后显示英译词义，查不到词时仍可依据原句评分。 */
+function ReviewMeaning({ word }: { word: string }) {
+  const definition = useDefinition(word);
+  return <p className="review-meaning">{definition?.definition?.meanings.join('；') ||
+    definition?.error || '正在查询释义…'}</p>;
+}
+
 /** 在当前字幕里逐词查释义，并保存单词或整句的来源。 */
 export function LearningCue({ media, line, english, chinese, onSelectWord }: {
   media: BrowserMedia;
@@ -51,23 +81,12 @@ export function LearningCue({ media, line, english, chinese, onSelectWord }: {
   onSelectWord: () => void;
 }) {
   const [word, setWord] = useState('');
-  const [definition, setDefinition] = useState<Definition>();
-  const [lookupError, setLookupError] = useState('');
+  const lookup = useDefinition(word);
+  const definition = lookup?.definition;
+  const lookupError = lookup?.error;
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!word) return;
-    const controller = new AbortController();
-    setDefinition(undefined);
-    setLookupError('');
-    void request<Definition>('media/dictionary?word=' + encodeURIComponent(word), 'GET', undefined, controller.signal)
-      .then(setDefinition, cause => {
-        if (!controller.signal.aborted) setLookupError(learningError(cause));
-      });
-    return () => controller.abort();
-  }, [word]);
 
   /** 保留双语文本、上下文时间范围和本机媒体标识。 */
   async function save(kind: ItemKind) {
@@ -120,6 +139,9 @@ export function SavedLearning({ kind, onPlay }: { kind: ItemKind; onPlay: (entry
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const [revealed, setRevealed] = useState<number>();
+  const pending = useRef<{ id: number; rating: Rating; key: string } | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,15 +176,44 @@ export function SavedLearning({ kind, onPlay }: { kind: ItemKind; onPlay: (entry
     finally { setBusy(false); }
   }
 
+  /** 保存一次评分，重新从服务端时间戳重建排程。 */
+  async function rate(id: number, rating: Rating) {
+    if (pending.current?.id !== id || pending.current.rating !== rating) pending.current = { id, rating, key: crypto.randomUUID() };
+    setBusy(true);
+    setError('');
+    try {
+      const event = await request<ReviewOccurrence>('media/items/' + id + '/reviews', 'POST', {
+        request_id: pending.current.key, rating,
+      });
+      setItems(previous => previous?.map(item => item.id === id ? { ...item, reviews: [...(item.reviews ?? []), event] } : item));
+      pending.current = undefined;
+      setRevealed(undefined);
+    } catch (cause) { setError(learningError(cause)); }
+    finally { setBusy(false); }
+  }
+
   const words = kind === 'word';
+  const now = Date.now();
+  const entries = items?.map(entry => ({ entry, due: words ? new Date(deriveReviewDue(entry.reviews ?? [])) : new Date(0) }));
+  const toShow = entries?.filter(({ due }) => !reviewOnly || due.getTime() <= now);
   return <section className="saved-learning">
     <h1>{words ? <BookOpen size={23} /> : <Star size={23} />}{words ? '生词本' : '收藏片段'}</h1>
     {error && <p role="alert" className="media-alert">{error}</p>}
-    {!items ? (!error && <p role="status">正在加载…</p>) : items.length ? <ul>
-      {items.map(entry => <li key={entry.id}>
+    {words && <div className="saved-filters">
+      <button type="button" className="media-command" aria-pressed={!reviewOnly} onClick={() => { setReviewOnly(false); setRevealed(undefined); }}>全部生词</button>
+      <button type="button" className="media-command" aria-pressed={reviewOnly} onClick={() => { setReviewOnly(true); setRevealed(undefined); }}>到期复习</button>
+    </div>}
+    {!toShow ? (!error && <p role="status">正在加载…</p>) : toShow.length ? <ul>
+      {toShow.map(({ entry, due }) => <li key={entry.id}>
         <div><strong>{words ? entry.word : entry.title}</strong>
           <span className="saved-meta">{words && entry.title + ' · '}{mediaTime(entry.start)}–{mediaTime(entry.end)}</span>
-          {entry.english && <p lang="en">{entry.english}</p>}{entry.chinese && <p>{entry.chinese}</p>}
+          {entry.english && <p lang="en">{entry.english}</p>}
+          {entry.chinese && (!reviewOnly || revealed === entry.id) && <p>{entry.chinese}</p>}
+          {words && !reviewOnly && <p className="saved-meta">{due.getTime() <= now ? '到期可复习' : '下次复习 ' + dueDate.format(due)}</p>}
+          {reviewOnly && (revealed === entry.id ? <><ReviewMeaning word={entry.word} /><div className="ratings">
+            {(Object.keys(reviewLabels) as Rating[]).map(rating => <button key={rating} type="button" disabled={busy}
+              onClick={() => void rate(entry.id, rating)}>{reviewLabels[rating]}</button>)}
+          </div></> : <button type="button" className="media-command" onClick={() => setRevealed(entry.id)}>评估记忆</button>)}
         </div>
         <div className="saved-actions">
           <button type="button" className="media-command" onClick={() => onPlay(entry)}><Play size={15} /> 回看原句</button>
@@ -170,7 +221,8 @@ export function SavedLearning({ kind, onPlay }: { kind: ItemKind; onPlay: (entry
             disabled={busy} onClick={() => void remove(entry.id)}><Trash2 size={16} /></button>
         </div>
       </li>)}
-    </ul> : <p className="muted">{words ? '点击正在播放的字幕中的单词，把它连同原句收藏到这里。' : '播放视频时可以收藏当前字幕对应的片段。'}</p>}
+    </ul> : <p className="muted">{reviewOnly ? '当前列表没有到期生词。' :
+      words ? '点击正在播放的字幕中的单词，把它连同原句收藏到这里。' : '播放视频时可以收藏当前字幕对应的片段。'}</p>}
     {next !== null && <button type="button" className="media-command" disabled={busy} onClick={() => void loadMore()}>加载更多</button>}
   </section>;
 }

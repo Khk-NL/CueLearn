@@ -19,6 +19,7 @@ class WebStorage:
         """为单次操作开启事务连接。"""
         with closing(sqlite3.connect(self.path)) as db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
             with db:
                 yield db
 
@@ -59,6 +60,13 @@ class WebStorage:
                 );
                 CREATE INDEX IF NOT EXISTS web_media_items_owner_kind
                     ON web_media_items(owner, kind, id DESC);
+                CREATE TABLE IF NOT EXISTS web_media_reviews (
+                    item_id INTEGER NOT NULL REFERENCES web_media_items(id) ON DELETE CASCADE,
+                    request_id TEXT NOT NULL,
+                    rating TEXT NOT NULL CHECK(rating IN ('forgot', 'unsure', 'remembered')),
+                    reviewed_at TEXT NOT NULL,
+                    PRIMARY KEY(item_id, request_id)
+                );
             """)
 
     @staticmethod

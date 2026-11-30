@@ -4,16 +4,15 @@ import type { SrtLine } from '@/common/utils/subtitle/types';
 import { activeSubtitle, mediaTime, readSubtitles, subtitleAccept } from './files';
 import type { BrowserMedia } from './files';
 import { LearningCue } from './learning';
-
-const speeds = [.5, .75, 1, 1.25, 1.5, 1.75, 2];
-/** 播放器可独立切换双语、英文和中文字幕。 */
-type CaptionMode = 'both' | 'en' | 'zh' | 'off';
+import { playbackSpeeds } from './tools';
+import type { PlayerPreferences } from './tools';
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
-export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosition }: {
+export function BrowserPlayer({ media, startAt, visible, preferences, onBack, onOpen, onPosition }: {
   media: BrowserMedia;
   startAt: number;
   visible: boolean;
+  preferences: PlayerPreferences;
   onBack: () => void;
   onOpen: () => void;
   onPosition: (seconds: number) => void;
@@ -27,10 +26,10 @@ export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosit
   const [duration, setDuration] = useState(0);
   const [paused, setPaused] = useState(true);
   const [mute, setMute] = useState(false);
-  const [volume, setVolume] = useState(1);
-  const [speed, setSpeed] = useState(1);
-  const [captionMode, setCaptionMode] = useState<CaptionMode>('both');
-  const [follow, setFollow] = useState(true);
+  const [volume, setVolume] = useState(preferences.volume);
+  const [speed, setSpeed] = useState(preferences.speed);
+  const [captionMode, setCaptionMode] = useState(preferences.captions);
+  const [follow, setFollow] = useState(preferences.follow);
   const [tracks, setTracks] = useState(media.subtitles);
   const [track, setTrack] = useState(media.subtitles[0]);
   const [lines, setLines] = useState<SrtLine[]>(media.sampleCues ?? []);
@@ -141,6 +140,8 @@ export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosit
             onError={() => setScreenError('浏览器无法解码该媒体。请尝试 MP4、WebM 或常见音频格式。')}
             onLoadedMetadata={event => {
               const player = event.currentTarget;
+              player.volume = volume;
+              player.playbackRate = speed;
               setDuration(Number.isFinite(player.duration) ? player.duration : 0);
               seek(startAt);
             }}
@@ -177,7 +178,7 @@ export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosit
               const next = Number(event.target.value);
               if (video.current) video.current.playbackRate = next;
               setSpeed(next);
-            }}>{speeds.map(value => <option key={value} value={value}>{value}×</option>)}</select>
+            }}>{playbackSpeeds.map(value => <option key={value} value={value}>{value}×</option>)}</select>
             <button className="media-icon" type="button" title="单句循环（R）" aria-label="单句循环" aria-pressed={Boolean(loop)}
               disabled={!lines.length} onClick={toggleLoop}><Repeat2 size={19} /></button>
             <button className="media-icon" type="button" title="全屏（F）" aria-label="全屏" onClick={() => void fullscreen()}><Maximize size={18} /></button>
@@ -204,7 +205,7 @@ export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosit
           {tracks.length > 1 && <select value={tracks.indexOf(track)} aria-label="字幕文件" onChange={event => {
             setTrack(tracks[Number(event.target.value)]); setLoop(undefined);
           }}>{tracks.map((file, index) => <option key={index} value={index}>{file.name}</option>)}</select>}
-          <select aria-label="显示字幕语言" value={captionMode} onChange={event => setCaptionMode(event.target.value as CaptionMode)}>
+          <select aria-label="显示字幕语言" value={captionMode} onChange={event => setCaptionMode(event.target.value as PlayerPreferences['captions'])}>
             <option value="both">双语字幕</option><option value="en">仅英文</option><option value="zh">仅中文</option><option value="off">关闭画面字幕</option>
           </select>
           <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> 跟随播放</label>

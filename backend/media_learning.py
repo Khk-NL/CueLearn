@@ -2,8 +2,10 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -37,6 +39,14 @@ class MediaEntry(BaseModel):
         return self
 
 
+class WordReview(BaseModel):
+    """浏览器只提交评分和重试标识，复习时间由服务端记录。"""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+    rating: Literal["forgot", "unsure", "remembered"]
+
+
 def media_router(storage: WebStorage, session, dictionary: Path) -> APIRouter:
     """注册网页播放工作台的学习接口，与课程固定任务共用登录。"""
     router = APIRouter(prefix="/api/media")
@@ -63,7 +73,21 @@ def media_router(storage: WebStorage, session, dictionary: Path) -> APIRouter:
                 "ORDER BY id DESC LIMIT 101", (owner, kind, before, before),
             )
             rows = cursor.fetchall()
-        return {"items": [dict(row) for row in rows[:100]], "next": rows[99]["id"] if len(rows) > 100 else None}
+            items = [dict(row) for row in rows[:100]]
+            if kind == "word" and items:
+                indices = {item["id"]: item for item in items}
+                for item in items:
+                    item["reviews"] = []
+                placeholders = ", ".join("?" for _ in indices)
+                reviews = db.execute(
+                    f"SELECT item_id, rating, reviewed_at FROM web_media_reviews WHERE item_id IN ({placeholders}) "
+                    "ORDER BY reviewed_at", tuple(indices),
+                )
+                for review in reviews:
+                    indices[review["item_id"]]["reviews"].append({
+                        "rating": review["rating"], "reviewedAt": review["reviewed_at"],
+                    })
+        return {"items": items, "next": rows[99]["id"] if len(rows) > 100 else None}
 
     @router.post("/items", status_code=201)
     def save_item(item: MediaEntry, owner: str = Depends(session)) -> dict:
@@ -87,5 +111,26 @@ def media_router(storage: WebStorage, session, dictionary: Path) -> APIRouter:
         with storage.connect() as db:
             removed = db.execute("DELETE FROM web_media_items WHERE id = ? AND owner = ?", (item_id, owner)).rowcount > 0
         return {"removed": removed}
+
+    @router.post("/items/{item_id}/reviews", status_code=201)
+    def add_review(item_id: int, answer: WordReview, owner: str = Depends(session)) -> dict[str, str]:
+        """为本账号的生词添加作答事件，允许网络重试。"""
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        request_id = str(answer.request_id)
+        with storage.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            item = db.execute("SELECT id FROM web_media_items WHERE id = ? AND owner = ? AND kind = 'word'",
+                              (item_id, owner)).fetchone()
+            if item is None:
+                raise HTTPException(404, "这个生词条目不存在。")
+            db.execute(
+                "INSERT INTO web_media_reviews VALUES (?, ?, ?, ?) ON CONFLICT(item_id, request_id) DO NOTHING",
+                (item_id, request_id, answer.rating, now),
+            )
+            review = db.execute("SELECT rating, reviewed_at FROM web_media_reviews WHERE item_id = ? AND request_id = ?",
+                                (item_id, request_id)).fetchone()
+            if review["rating"] != answer.rating:
+                raise HTTPException(409, "这个复习编号已用于另一项评分。")
+        return {"rating": review["rating"], "reviewedAt": review["reviewed_at"]}
 
     return router

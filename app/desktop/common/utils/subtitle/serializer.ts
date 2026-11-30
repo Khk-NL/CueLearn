@@ -87,19 +87,21 @@ function srtLineToBlock(
  *
  * @param srtLines 字幕行数组。
  * @param options.reindex 按输出顺序重排序号（从 1 开始）。
+ * @param options.contentType 保留原来的自动选语种行为，网页双语导出可明确传入 both。
  * @returns SRT 文本；空数组返回空字符串。
  */
 export function serializeSrt(
     srtLines: SrtLine[],
     options: {
         reindex?: boolean;
+        contentType?: 'en' | 'zh' | 'both' | 'auto';
     } = {}
 ): string {
     if (!srtLines || srtLines.length === 0) {
         return '';
     }
 
-    const { reindex = false } = options;
+    const { reindex = false, contentType = 'auto' } = options;
 
     let lines = [...srtLines];
 
@@ -109,7 +111,8 @@ export function serializeSrt(
     const blocks = lines.map((line, index) =>
         srtLineToBlock(line, {
             useOriginalIndex: !reindex,
-            newIndex: reindex ? index + 1 : undefined
+            newIndex: reindex ? index + 1 : undefined,
+            contentType
         })
     );
 
