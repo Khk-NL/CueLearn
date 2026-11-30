@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+import { BookOpen, Bookmark, Play, Star, Trash2, X } from 'lucide-react';
+import { splitWords } from '@/common/utils/subtitle/tokenize';
+import type { SrtLine } from '@/common/utils/subtitle/types';
+import { ApiError, request } from '../api';
+import { mediaTime } from './files';
+import type { BrowserMedia } from './files';
+
+/** 收藏片段和生词共用同一个可定位的字幕语境。 */
+export type ItemKind = 'moment' | 'word';
+/** 服务端归属于当前账号的学习条目。 */
+export type LearningItem = {
+  id: number; kind: ItemKind; media_key: string; title: string;
+  start: number; end: number; english: string; chinese: string; word: string;
+};
+/** 内置 ECDICT 返回的原始词形、音标和中文释义。 */
+type Definition = { word: string; phonetic: string; meanings: string[] };
+const mediaKeys = new WeakMap<File, Promise<string>>();
+
+/** 媒体标识留在浏览器，服务端只接收散列。 */
+export function mediaKey(media: BrowserMedia) {
+  /** 使用文件大小和首尾样本，允许文件移动或重命名后继续关联。 */
+  async function calculate() {
+    const file = media.file;
+    const sample = 64 * 1024;
+    const identity = file
+      ? await new Blob([String(file.size), file.slice(0, sample), file.slice(Math.max(sample, file.size - sample))]).arrayBuffer()
+      : new TextEncoder().encode(media.id);
+    const bytes = await crypto.subtle.digest('SHA-256', identity);
+    return Array.from(new Uint8Array(bytes), number => number.toString(16).padStart(2, '0')).join('');
+  }
+  if (!media.file) return calculate();
+  const cached = mediaKeys.get(media.file);
+  if (cached) return cached;
+  const key = calculate();
+  mediaKeys.set(media.file, key);
+  return key;
+}
+
+/** 给学习功能提供服务端的具体反馈。 */
+function learningError(error: unknown) {
+  return error instanceof ApiError ? error.message : '暂时无法完成，请检查连接后重试。';
+}
+
+/** 在当前字幕里逐词查释义，并保存单词或整句的来源。 */
+export function LearningCue({ media, line, english, chinese, onSelectWord }: {
+  media: BrowserMedia;
+  line: SrtLine;
+  english: boolean;
+  chinese: boolean;
+  onSelectWord: () => void;
+}) {
+  const [word, setWord] = useState('');
+  const [definition, setDefinition] = useState<Definition>();
+  const [lookupError, setLookupError] = useState('');
+  const [result, setResult] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!word) return;
+    const controller = new AbortController();
+    setDefinition(undefined);
+    setLookupError('');
+    void request<Definition>('media/dictionary?word=' + encodeURIComponent(word), 'GET', undefined, controller.signal)
+      .then(setDefinition, cause => {
+        if (!controller.signal.aborted) setLookupError(learningError(cause));
+      });
+    return () => controller.abort();
+  }, [word]);
+
+  /** 保留双语文本、上下文时间范围和本机媒体标识。 */
+  async function save(kind: ItemKind) {
+    setBusy(true);
+    setResult('');
+    setError('');
+    try {
+      const key = await mediaKey(media);
+      await request('media/items', 'POST', {
+        kind, media_key: key, title: media.title.slice(0, 250),
+        start: line.start, end: line.end, english: line.contentEn, chinese: line.contentZh,
+        ...(kind === 'word' ? { word } : {}),
+      });
+      setResult(kind === 'word' ? '已收藏到生词本' : '已收藏到收藏片段');
+    } catch (cause) {
+      setError(learningError(cause));
+    } finally { setBusy(false); }
+  }
+
+  return <>
+    <div className="browser-caption-row">
+      <div className="browser-caption-copy">
+        {english && line.contentEn && <strong lang="en">{splitWords(line.contentEn).map((token, index) => {
+          const normalized = token.toLowerCase();
+          return /^[a-z]+(?:-[a-z]+)*$/i.test(token) && token.length <= 80 ?
+            <button type="button" className="caption-word" aria-pressed={word === normalized} key={index}
+              onClick={() => { onSelectWord(); setWord(normalized); setResult(''); }}>{token}</button> :
+            <span key={index}>{token}</span>;
+        })}</strong>}
+        {chinese && line.contentZh && <p>{line.contentZh}</p>}
+      </div>
+      <button type="button" className="media-icon" title="收藏当前字幕片段" aria-label="收藏当前字幕片段" disabled={busy}
+        onClick={() => void save('moment')}><Star size={19} /></button>
+    </div>
+    {word && <div className="browser-definition">
+      <header><div><b lang="en">{definition?.word ?? word}</b>{definition?.phonetic && <small> /{definition.phonetic}/</small>}</div>
+        <button className="media-icon" type="button" aria-label="关闭词典" onClick={() => setWord('')}><X size={17} /></button></header>
+      {definition ? <ul>{definition.meanings.map((meaning, index) => <li key={index}>{meaning}</li>)}</ul> :
+        <p role={lookupError ? 'alert' : 'status'}>{lookupError || '正在查询词典…'}</p>}
+      <button type="button" className="media-command" disabled={busy} onClick={() => void save('word')}><Bookmark size={15} /> 加入生词本</button>
+    </div>}
+    {error && <p role="alert" className="media-alert">{error}</p>}
+    {result && <p role="status" className="media-saved">{result}</p>}
+  </>;
+}
+
+/** 浏览并删除自己的收藏，点击回放时定位到关联的本机媒体。 */
+export function SavedLearning({ kind, onPlay }: { kind: ItemKind; onPlay: (entry: LearningItem) => void }) {
+  const [items, setItems] = useState<LearningItem[]>();
+  const [next, setNext] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const path = 'media/items?kind=' + kind;
+    void request<{ items: LearningItem[]; next: number | null }>(path, 'GET', undefined, controller.signal)
+      .then(data => { setItems(data.items); setNext(data.next); }, cause => {
+        if (!controller.signal.aborted) setError(learningError(cause));
+      });
+    return () => controller.abort();
+  }, [kind]);
+
+  /** 删除当前账号下的所选条目。 */
+  async function remove(id: number) {
+    setBusy(true);
+    setError('');
+    try {
+      await request('media/items/' + id, 'DELETE');
+      setItems(previous => previous?.filter(item => item.id !== id));
+    } catch (cause) { setError(learningError(cause)); }
+    finally { setBusy(false); }
+  }
+
+  /** 只加载尚未显示的更早条目。 */
+  async function loadMore() {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await request<{ items: LearningItem[]; next: number | null }>('media/items?kind=' + kind + '&before=' + next);
+      setItems(previous => [...(previous ?? []), ...data.items]);
+      setNext(data.next);
+    } catch (cause) { setError(learningError(cause)); }
+    finally { setBusy(false); }
+  }
+
+  const words = kind === 'word';
+  return <section className="saved-learning">
+    <h1>{words ? <BookOpen size={23} /> : <Star size={23} />}{words ? '生词本' : '收藏片段'}</h1>
+    {error && <p role="alert" className="media-alert">{error}</p>}
+    {!items ? (!error && <p role="status">正在加载…</p>) : items.length ? <ul>
+      {items.map(entry => <li key={entry.id}>
+        <div><strong>{words ? entry.word : entry.title}</strong>
+          <span className="saved-meta">{words && entry.title + ' · '}{mediaTime(entry.start)}–{mediaTime(entry.end)}</span>
+          {entry.english && <p lang="en">{entry.english}</p>}{entry.chinese && <p>{entry.chinese}</p>}
+        </div>
+        <div className="saved-actions">
+          <button type="button" className="media-command" onClick={() => onPlay(entry)}><Play size={15} /> 回看原句</button>
+          <button type="button" className="media-icon" title="移除" aria-label={'移除 ' + (entry.word || entry.title)}
+            disabled={busy} onClick={() => void remove(entry.id)}><Trash2 size={16} /></button>
+        </div>
+      </li>)}
+    </ul> : <p className="muted">{words ? '点击正在播放的字幕中的单词，把它连同原句收藏到这里。' : '播放视频时可以收藏当前字幕对应的片段。'}</p>}
+    {next !== null && <button type="button" className="media-command" disabled={busy} onClick={() => void loadMore()}>加载更多</button>}
+  </section>;
+}

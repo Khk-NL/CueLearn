@@ -93,6 +93,7 @@
 .account-back { margin-bottom: 10px; }
 .account-help { margin: 0 0 10px; font-size: .82rem; color: var(--muted); }
 .account-privacy { margin: 14px 0 0; color: var(--muted); font-size: .8rem; }
+.account-source { display: inline-block; margin-top: 9px; color: var(--accent); font-size: .8rem; text-underline-offset: 3px; }
 .account-error, .account-notice { padding: 9px 11px; border-radius: 7px; font-size: .88rem; }
 .account-error { background: #fff0eb; color: #7f3026; }
 .account-notice { background: var(--soft); color: var(--accent); }

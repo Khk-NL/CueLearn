@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
-import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle } from 'lucide-react';
+import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle, Star } from 'lucide-react';
 import { ApiError, request } from '../api';
 import type { Lesson } from '../api';
 import { BrowserPlayer } from './player';
+import { mediaKey, SavedLearning } from './learning';
+import type { ItemKind, LearningItem } from './learning';
 import { indexMedia, mediaAccept, mediaTime } from './files';
 import type { BrowserMedia } from './files';
 import './media.css';
@@ -19,36 +21,71 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
   const positions = useRef<Record<string, number>>({});
   const [library, setLibrary] = useState<BrowserMedia[]>([]);
   const [active, setActive] = useState<BrowserMedia>();
+  const [view, setView] = useState<'media' | ItemKind>('media');
+  const [attach, setAttach] = useState<LearningItem>();
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
   const [resumeFrom, setResumeFrom] = useState(0);
 
   /** 打开所选媒体并提高在最近观看列表中的位置。 */
-  function open(media: BrowserMedia) {
-    setResumeFrom(positions.current[media.id] ?? 0);
+  function open(media: BrowserMedia, start = positions.current[media.id] ?? 0) {
+    setResumeFrom(start);
     setLibrary(previous => [media, ...previous.filter(item => item.id !== media.id)]);
     setError('');
+    setAttach(undefined);
+    setView('media');
     setActive(media);
   }
 
   /** 允许文件、目录和拖入媒体使用同一套匹配规则。 */
-  function importFiles(files: File[]) {
+  async function importFiles(files: File[]) {
     if (!files.length) return;
     const items = indexMedia(files);
     if (!items.length) { setError('请至少选择一个视频或音频文件。字幕可以与媒体一起选择。'); return; }
+    if (attach) {
+      try {
+        const keys = await Promise.all(items.map(mediaKey));
+        const matched = items[keys.indexOf(attach.media_key)];
+        if (!matched) { setError('所选文件与收藏时的视频不同，请重新选择原视频。'); return; }
+        open(matched, attach.start);
+      } catch { setError('无法重新关联这个本地视频。'); }
+      return;
+    }
     setLibrary(previous => [...items, ...previous.filter(item => !items.some(candidate => item.id === candidate.id))]);
     open(items[0]);
   }
 
-  /** 用站点自带的示例视频检查网页版播放器。 */
-  function openSample() {
-    open({
+  /** 把站点自带的示例视频交给同一个网页版播放器。 */
+  function sampleMedia(): BrowserMedia {
+    return {
       id: 'sample:' + lesson.id, title: lesson.title, name: lesson.title, audio: false, subtitles: [],
       sample: lesson.video, poster: lesson.poster,
       sampleCues: lesson.cues.map((cue, index) => ({
         index, start: cue.seconds, end: cue.end, contentEn: cue.text, contentZh: '',
       })),
-    });
+    };
+  }
+
+  /** 媒体已选时直接回放，缺少绑定时提示用户重新选择原文件。 */
+  async function replay(entry: LearningItem) {
+    const available = [sampleMedia(), ...library];
+    try {
+      const keys = await Promise.all(available.map(mediaKey));
+      const match = available[keys.indexOf(entry.media_key)];
+      if (match) open(match, entry.start);
+      else {
+        setAttach(entry);
+        setError('');
+      }
+    } catch { setError('无法核对本地媒体，请重试。'); }
+  }
+
+  /** 切换工作台导航时保留当前标签页的媒体记录。 */
+  function changeView(next: typeof view) {
+    setView(next);
+    setActive(undefined);
+    setAttach(undefined);
+    setError('');
   }
 
   /** 撤销网页会话，父组件卸载本机文件和字幕状态。 */
@@ -76,24 +113,26 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
     onDrop={event => {
       if (!event.dataTransfer.files.length) return;
       event.preventDefault();
-      importFiles(Array.from(event.dataTransfer.files));
+      void importFiles(Array.from(event.dataTransfer.files));
     }}>
     <input type="file" ref={filesPicker} multiple hidden accept={mediaAccept} aria-label="选择媒体和字幕" onChange={event => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = '';
-      importFiles(files);
+      void importFiles(files);
     }} />
     <input type="file" ref={element => { if (element) element.setAttribute('webkitdirectory', ''); folderPicker.current = element; }}
       multiple hidden aria-label="选择媒体文件夹" onChange={event => {
         const files = Array.from(event.target.files ?? []);
         event.target.value = '';
-        importFiles(files);
+        void importFiles(files);
       }} />
     <aside className="media-nav">
-      <button type="button" className="media-brand" onClick={() => setActive(undefined)}>CueLearn</button>
+      <button type="button" className="media-brand" onClick={() => changeView('media')}>CueLearn</button>
       <nav aria-label="媒体工作台">
-        <button type="button" onClick={() => setActive(undefined)} aria-current={active ? undefined : 'page'}><Home size={17} /> 媒体库</button>
-        <button type="button" onClick={openSample} aria-current={active?.sample ? 'page' : undefined}><Captions size={17} /> 示例视频</button>
+        <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
+        <button type="button" onClick={() => open(sampleMedia())} aria-current={active?.sample ? 'page' : undefined}><Captions size={17} /> 示例视频</button>
+        <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
+        <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 生词本</button>
         <button type="button" onClick={onCourse}><BookOpen size={17} /> 课程演示</button>
       </nav>
       <div className="media-nav-foot">
@@ -103,7 +142,13 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
     </aside>
     <main className="media-content">
       {error && <p className="media-alert" role="alert">{error}</p>}
-      {active ? <BrowserPlayer key={active.id} media={active} startAt={resumeFrom} visible={visible} onBack={() => setActive(undefined)}
+      {attach && <div className="media-relink" role="status">
+        <p>请选择「{attach.title}」的原视频。关联后将从收藏的时间点播放。</p>
+        <button className="media-command" onClick={chooseFiles}><FolderOpen size={16} /> 重新选择原视频</button>
+        <button className="library-example" onClick={() => setAttach(undefined)}>取消</button>
+      </div>}
+      {view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
+        active ? <BrowserPlayer key={active.id} media={active} startAt={resumeFrom} visible={visible} onBack={() => setActive(undefined)}
         onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }} />
         : library.length ? <div className="library-recent">
           <header className="library-quick">
@@ -124,7 +169,7 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
           <h1>开启你的音视频学习之旅</h1>
           <p>选择本地音视频文件及外挂字幕，或打开媒体文件夹。文件在本机播放。</p>
           {buttons}
-          <button type="button" className="library-example" onClick={openSample}>试播示例视频</button>
+          <button type="button" className="library-example" onClick={() => open(sampleMedia())}>试播示例视频</button>
         </div>}
     </main>
   </div>;

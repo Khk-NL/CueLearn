@@ -21,6 +21,7 @@ from backend.accounts import (
     account_key, check_password, reset_account,
 )
 from backend.lesson import LESSON, QUESTIONS, public_question
+from backend.media_learning import media_router
 from backend.storage import WebStorage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,6 +159,8 @@ def create_app(
         if not owner:
             raise HTTPException(401, "请先登录。")
         return owner
+
+    api.include_router(media_router(storage, session, ROOT / "resources" / "dictionary.sqlite"))
 
     @api.get("/api/health")
     def health() -> dict[str, str]:

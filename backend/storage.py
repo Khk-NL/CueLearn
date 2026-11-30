@@ -43,6 +43,22 @@ class WebStorage:
                 );
                 CREATE INDEX IF NOT EXISTS web_events_owner_lesson
                     ON web_events(owner, lesson, id);
+                CREATE TABLE IF NOT EXISTS web_media_items (
+                    id INTEGER PRIMARY KEY,
+                    owner TEXT NOT NULL,
+                    kind TEXT NOT NULL CHECK(kind IN ('moment', 'word')),
+                    media_key TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    start REAL NOT NULL,
+                    end REAL NOT NULL,
+                    english TEXT NOT NULL,
+                    chinese TEXT NOT NULL,
+                    word TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(owner, kind, media_key, start, end, word)
+                );
+                CREATE INDEX IF NOT EXISTS web_media_items_owner_kind
+                    ON web_media_items(owner, kind, id DESC);
             """)
 
     @staticmethod

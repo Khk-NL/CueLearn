@@ -100,6 +100,24 @@
 .browser-cue[aria-current="true"] { background: var(--highlight); }
 .browser-no-cues { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 13px; color: var(--media-muted); }
 .browser-no-cues p { margin: 0; font-size: .88rem; }
+.browser-caption-row { display: flex; align-items: center; gap: 4px; }
+.browser-caption-copy { flex: 1; min-width: 0; }
+.browser-caption-copy strong { white-space: pre-wrap; }
+.browser-caption-copy .caption-word { display: inline; padding: 0 1px; border: 0; border-radius: 4px; background: transparent; font: inherit; color: inherit; }
+.caption-word:hover, .caption-word[aria-pressed="true"] { background: var(--highlight); color: var(--accent); }
+.browser-definition { max-width: 440px; width: 100%; justify-self: center; padding: 10px 12px; border: 1px solid var(--media-line); border-radius: 9px; background: var(--media-surface); color: var(--media-ink); text-align: left; }
+.browser-definition header { display: flex; align-items: center; justify-content: space-between; }
+.browser-definition :is(ul, p) { margin: 5px 0 12px; padding-left: 1.1em; font-size: .9rem; }
+.media-saved { font-size: .82rem; color: var(--accent); }
+.media-relink { padding: 14px; margin-bottom: 14px; background: var(--soft); border: 1px solid var(--media-line); border-radius: 9px; }
+.media-relink .library-example { margin-top: 0; }
+.saved-learning { max-width: 900px; width: 100%; }
+.saved-learning h1 { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 1.42rem; }
+.saved-learning ul { margin: 0 0 14px; padding: 0; display: grid; gap: 9px; list-style: none; }
+.saved-learning li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 15px; border: 1px solid var(--media-line); border-radius: 9px; background: #fff; }
+.saved-learning li p { margin: 3px 0 0; overflow-wrap: anywhere; }
+.saved-meta { color: var(--media-muted); font-size: .82rem; margin-left: 10px; }
+.saved-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 @media (max-width: 1000px) {
   .media-shell { grid-template-columns: 164px minmax(0, 1fr); }
   .media-nav { padding-left: 13px; }
@@ -114,4 +132,5 @@
   .media-content { padding: 13px 11px 24px; }
   .browser-player-grid { grid-template-columns: 1fr; }
   .browser-cue-list { max-height: 45svh; }
+  .saved-learning li { flex-wrap: wrap; }
 }

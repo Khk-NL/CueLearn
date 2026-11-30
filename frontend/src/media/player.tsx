@@ -3,6 +3,7 @@ import { ArrowLeft, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Pla
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { activeSubtitle, mediaTime, readSubtitles, subtitleAccept } from './files';
 import type { BrowserMedia } from './files';
+import { LearningCue } from './learning';
 
 const speeds = [.5, .75, 1, 1.25, 1.5, 1.75, 2];
 /** 播放器可独立切换双语、英文和中文字幕。 */
@@ -183,10 +184,9 @@ export function BrowserPlayer({ media, startAt, visible, onBack, onOpen, onPosit
           </div>
         </div>
         {captionMode !== 'off' && <div className="browser-current-cue">
-          {current ? <>
-            {captionMode !== 'zh' && current.contentEn && <strong lang="en">{current.contentEn}</strong>}
-            {captionMode !== 'en' && current.contentZh && <p>{current.contentZh}</p>}
-          </> : <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '添加外挂字幕即可逐句学习'}</p>}
+          {current ? <LearningCue key={active} media={media} line={current} english={captionMode !== 'zh'} chinese={captionMode !== 'en'}
+            onSelectWord={() => video.current?.pause()} /> :
+            <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '添加外挂字幕即可逐句学习'}</p>}
         </div>}
       </div>
       <aside className="browser-transcript" aria-label="字幕列表">

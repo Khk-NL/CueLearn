@@ -174,6 +174,7 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
           </>}
         </div>}
         {(mode === 'login' || mode === 'register') && <p className="account-privacy">学习进度和测验结果会保存到你的账号。</p>}
+        <a className="account-source" href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer">源代码与开源许可</a>
         {optionsError && <p className="account-help" role="status">暂时无法获取注册与邮件设置。可以继续登录。</p>}
       </div>
     </section>
