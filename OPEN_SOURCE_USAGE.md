@@ -6,6 +6,8 @@ CueLearn 基于 [solidSpoon/DashPlayer](https://github.com/solidSpoon/DashPlayer
 
 网页工作台沿用原项目媒体库、最近观看和播放器字幕分栏的布局。网页直接复用 `app/desktop/common/utils/subtitle/` 中的解析、时间格式、切词和字幕导出代码，以及 `app/desktop/backend/services/learning/reviewSchedule.ts` 中的到期排程。由 `frontend/src/media/` 负责浏览器文件选择和播放。网页和桌面的对应源码均在本仓库，网页登录页和工作台都提供源码入口。
 
+网页媒体工具还复用 `app/desktop/common/utils/parser/chapter-parser.ts`。浏览器 Worker 使用 [FFmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) 的 `@ffmpeg/ffmpeg` 0.12.15（MIT）和单线程 `@ffmpeg/core` 0.12.10（GPL-2.0-or-later）。引擎沿用依赖发布包，CueLearn 的调用代码位于 `frontend/src/media/processing-engine.ts`。构建引擎所需的源码和依赖版本由 [0.12.10 对应源码和构建脚本](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10)提供。许可证见 [MIT](https://github.com/ffmpegwasm/ffmpeg.wasm/blob/v0.12.10/LICENSE) 和 [GNU GPLv2](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)。
+
 其他项目的复用评估与当前集成状态见[产品定位与开源复用路线](docs/product-positioning.md)。复习排程通过 npm 依赖使用 [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 5.4.2，其 MIT 许可保存在 [third_party/ts-fsrs-LICENSE](third_party/ts-fsrs-LICENSE)。目前没有复制 Open Notebook、Anki 或 OpenKoto 的代码；将来实际引入时，按具体版本和文件补充来源、修改与许可记录。
 
 桌面和网页共用一份基于 [ECDICT](https://github.com/skywind3000/ECDICT) 1.0.28 的常用词词典，数据源与构建方式见 [scripts/build-dictionary.mjs](scripts/build-dictionary.mjs)。ECDICT 采用 MIT 许可，原版权与许可声明保存在 [third_party/ECDICT-LICENSE](third_party/ECDICT-LICENSE)。

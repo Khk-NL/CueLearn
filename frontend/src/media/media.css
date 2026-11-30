@@ -139,6 +139,10 @@
 .subtitle-editor-list li { display: grid; gap: 7px; }
 .subtitle-editor-list .saved-meta { margin-left: 0; }
 .subtitle-editor-times { display: flex; flex-wrap: wrap; gap: 11px; }
+.media-processing { max-width: 650px; }
+.media-processing input[type="file"] { min-width: 0; max-width: min(100%, 330px); padding: 5px; }
+.media-processing .chapter-entry { display: grid; align-items: start; }
+.media-processing .media-tool-bar { margin-bottom: 0; }
 @media (max-width: 1000px) {
   .media-shell { grid-template-columns: 164px minmax(0, 1fr); }
   .media-nav { padding-left: 13px; }
@@ -154,4 +158,5 @@
   .browser-player-grid { grid-template-columns: 1fr; }
   .browser-cue-list { max-height: 45svh; }
   .saved-learning li { flex-wrap: wrap; }
+  .media-processing label { flex-wrap: wrap; }
 }

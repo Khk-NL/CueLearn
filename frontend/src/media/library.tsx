@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle, Settings, Star } from 'lucide-react';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle, Rotate3D, Scissors, Settings, Star } from 'lucide-react';
 import { ApiError, request } from '../api';
 import type { Lesson } from '../api';
 import { BrowserPlayer } from './player';
@@ -10,6 +10,8 @@ import type { BrowserMedia } from './files';
 import { defaultPreferences, PlaybackSettings, readPreferences, storePreferences, SubtitleWorkbench } from './tools';
 import type { PlayerPreferences } from './tools';
 import './media.css';
+
+const MediaProcessing = lazy(async () => ({ default: (await import('./processing')).MediaProcessing }));
 
 /** 登录后的文件库保留当前标签页已选择的本地文件。 */
 export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
@@ -23,7 +25,7 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
   const positions = useRef<Record<string, number>>({});
   const [library, setLibrary] = useState<BrowserMedia[]>([]);
   const [active, setActive] = useState<BrowserMedia>();
-  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | ItemKind>('media');
+  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | 'split' | 'repair' | ItemKind>('media');
   const [attach, setAttach] = useState<LearningItem>();
   const [error, setError] = useState('');
   const [savedPreferences, setSavedPreferences] = useState(() => {
@@ -150,6 +152,8 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
         <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
         <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
         <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
+        <button type="button" onClick={() => changeView('split')} aria-current={view === 'split' ? 'page' : undefined}><Scissors size={17} /> 切分长视频</button>
+        <button type="button" onClick={() => changeView('repair')} aria-current={view === 'repair' ? 'page' : undefined}><Rotate3D size={17} /> 修复播放问题</button>
         <button type="button" onClick={onCourse}><BookOpen size={17} /> 课程演示</button>
         <button type="button" onClick={() => changeView('settings')} aria-current={view === 'settings' ? 'page' : undefined}><Settings size={17} /> 设置中心</button>
       </nav>
@@ -168,6 +172,9 @@ export function MediaLibrary({ lesson, visible, onCourse, onSignOut }: {
       </div>}
       {view === 'settings' ? <PlaybackSettings preferences={savedPreferences.value} onChange={updatePreferences} /> :
         view === 'subtitle' ? <SubtitleWorkbench /> :
+        view === 'split' || view === 'repair' ? <Suspense fallback={<p role="status">正在加载媒体工具…</p>}>
+          <MediaProcessing key={view} split={view === 'split'} />
+        </Suspense> :
         view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
         active ? <BrowserPlayer key={active.id} media={active} startAt={resumeFrom} visible={visible} preferences={savedPreferences.value} onBack={() => setActive(undefined)}
         onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }} />
