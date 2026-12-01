@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented in this file.
 
+## [6.13.0](https://github.com/Khk-NL/CueLearn/compare/v6.12.5...v6.13.0) (2026-12-01)
+
+
+### Features
+
+* add configured web AI and notebook APIs ([03156e2](https://github.com/Khk-NL/CueLearn/commit/03156e25ed01ed142acfe01721718366bb326902))
+* add CueLearn browser favicon ([f72b68e](https://github.com/Khk-NL/CueLearn/commit/f72b68ec2335904cbb2eac2b2ef352f969590fe2))
+* add interactive gold particles to CueLearn web ([a479d65](https://github.com/Khk-NL/CueLearn/commit/a479d6582cc0b1012bd51010cd516c9108e2e7f2))
+* add web subtitle dictionary and contextual collections ([e64bb3a](https://github.com/Khk-NL/CueLearn/commit/e64bb3a4d1e7303d409788e0c9246c76c38f722e))
+* connect desktop learning actions to atomic course capture ([af221c8](https://github.com/Khk-NL/CueLearn/commit/af221c8137b94068d7ddc15c2543ccb591052fa2))
+* cut and repair local videos with browser FFmpeg ([96d00f3](https://github.com/Khk-NL/CueLearn/commit/96d00f32b46943eeffa79bf8544dc5aefa97d182))
+* guide new learners through their first video lesson ([ed57e87](https://github.com/Khk-NL/CueLearn/commit/ed57e87265f90f398a933fba7cda3905cd836ff8))
+* improve CueLearn web onboarding and account flows ([40c2377](https://github.com/Khk-NL/CueLearn/commit/40c237714bacac486c1b71a3a86f419fddafe8ce))
+* migrate AI subtitles and notebooks to the web ([598c9fd](https://github.com/Khk-NL/CueLearn/commit/598c9fd7ad997cbf864bce93122de0fa8c41c222))
+* **models:** 收紧复习与事件模型的输入边界 ([406b045](https://github.com/Khk-NL/CueLearn/commit/406b045693d1385abf306ae2a10fbe5fb3e37a39))
+* persist account-scoped browser watch history ([b9e1767](https://github.com/Khk-NL/CueLearn/commit/b9e1767996e78ec4532f2a4d37ad29179d6cbc78))
+* port CueLearn media library and subtitle player to web ([c9b27cc](https://github.com/Khk-NL/CueLearn/commit/c9b27cc827c0afef604b8856b01608b98151624c))
+* port vocabulary review and subtitle editing to web ([56a3604](https://github.com/Khk-NL/CueLearn/commit/56a3604c9de8f84dcbe68b941a3f9442243feffb))
+* rebuild CueLearn W9 web learning and reporting flow ([3eee248](https://github.com/Khk-NL/CueLearn/commit/3eee24876f265fbcb91452a2183caf806b9c0cd3))
+
+
+### Bug Fixes
+
+* add verified Windows desktop startup launcher ([5f9c168](https://github.com/Khk-NL/CueLearn/commit/5f9c16884badeda9662ffc5c4e10e268efc3c50c))
+* integrate course model PR and retain strict validation ([5e21bb2](https://github.com/Khk-NL/CueLearn/commit/5e21bb2676c6efe9d488cb6ee0e2a0fb0e9eb24d))
+* port upstream subtitle updates and sentence replay ([0e01278](https://github.com/Khk-NL/CueLearn/commit/0e012786775eab7a1ac206b820883c83f355301d))
+* preserve course progress across web navigation ([bb9d859](https://github.com/Khk-NL/CueLearn/commit/bb9d859c7d6a84fb8abce1a1b108b010b804f76d))
+* restore course navigation and refresh web workspace ([81e8993](https://github.com/Khk-NL/CueLearn/commit/81e8993c63b09e272d1975c5372f8c89019ac35f))
+* serve the favicon from the web public directory ([3551c26](https://github.com/Khk-NL/CueLearn/commit/3551c2657f0ec7cdf32aa37d6a025443b17d9ad7))
+* validate course API requests and isolate acceptance tests ([45bc6b9](https://github.com/Khk-NL/CueLearn/commit/45bc6b95891f0fc7a83ec87e89ae594dde60a189))
+
 ## [6.12.5](https://github.com/Khk-NL/CueLearn/compare/v6.12.6...v6.12.5) (2026-10-20)
 
 
