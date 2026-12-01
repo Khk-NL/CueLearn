@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, PlayCircle, Rotate3D, Scissors, Settings, Star } from 'lucide-react';
+import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, NotebookPen, PlayCircle, Rotate3D, Scissors, Settings, Star } from 'lucide-react';
+import type { SrtLine } from '@/common/utils/subtitle/types';
 import { ApiError, request } from '../api';
 import type { Lesson } from '../api';
 import { BrowserPlayer } from './player';
@@ -10,9 +11,11 @@ import type { BrowserMedia } from './files';
 import { defaultPreferences, PlaybackSettings, readPreferences, storePreferences, SubtitleWorkbench } from './tools';
 import type { PlayerPreferences } from './tools';
 import { readHistory, writeHistory } from './history';
+import type { SourceDraft } from './notebooks';
 import './media.css';
 
 const MediaProcessing = lazy(async () => ({ default: (await import('./processing')).MediaProcessing }));
+const Notebooks = lazy(async () => ({ default: (await import('./notebooks')).Notebooks }));
 
 /** 收藏以媒体指纹匹配，最近观看以浏览器保存的文件标识匹配。 */
 type Reconnect = { title: string; start: number; id: string; kind: 'history' | 'collection' };
@@ -47,7 +50,8 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
     ? sampleMedia(lesson) : { ...item, subtitles: [] }));
   const [active, setActive] = useState<BrowserMedia>();
   const [playerVersion, setPlayerVersion] = useState(0);
-  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | 'split' | 'repair' | ItemKind>('media');
+  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | 'split' | 'repair' | 'notebooks' | ItemKind>('media');
+  const [draft, setDraft] = useState<SourceDraft>();
   const [attach, setAttach] = useState<Reconnect>();
   const [error, setError] = useState('');
   const [historyError, setHistoryError] = useState(initial.error);
@@ -111,8 +115,8 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
   }
 
   /** 媒体已选时直接回放，缺少绑定时提示用户重新选择原文件。 */
-  async function replay(entry: LearningItem) {
-    const available = [sampleMedia(lesson), ...library.filter(item => item.file)];
+  async function replay(entry: Pick<LearningItem, 'media_key' | 'title' | 'start'>) {
+    const available = [...library.filter(item => item.file || item.sample), sampleMedia(lesson)];
     try {
       const keys = await Promise.all(available.map(mediaKey));
       const match = available[keys.indexOf(entry.media_key)];
@@ -124,6 +128,22 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
     } catch { setError('无法核对本地媒体，请重试。'); }
   }
 
+  /** 把当前字幕带到笔记本，等用户选好目标后再保存。 */
+  async function addToNotebook(media: BrowserMedia, subtitles: SrtLine[]) {
+    const lines = subtitles.map(line => ({
+      start: line.start, end: line.end, text: [line.contentEn.trim(), line.contentZh.trim()].filter(Boolean).join('\n'),
+    })).filter(line => line.text);
+    if (lines.length < 1 || lines.length > 3000) {
+      setError('请使用包含 1 至 3000 条有效字幕的资料。');
+      return;
+    }
+    try {
+      const key = await mediaKey(media);
+      changeView('notebooks');
+      setDraft({ mediaKey: key, title: media.title.slice(0, 120), lines });
+    } catch { setError('无法读取本机媒体指纹，请重试。'); }
+  }
+
   /** 切换工作台导航时保留当前标签页的媒体记录。 */
   function changeView(next: typeof view) {
     if (active) persist();
@@ -131,6 +151,7 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
     setActive(undefined);
     setAttach(undefined);
     setError('');
+    setDraft(undefined);
   }
 
   /** 更新当前默认播放设置，并明确提示浏览器存储失败。 */
@@ -190,6 +211,7 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
         <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
         <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
         <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
+        <button type="button" onClick={() => changeView('notebooks')} aria-current={view === 'notebooks' ? 'page' : undefined}><NotebookPen size={17} /> 学习笔记本</button>
         <button type="button" onClick={() => changeView('split')} aria-current={view === 'split' ? 'page' : undefined}><Scissors size={17} /> 切分长视频</button>
         <button type="button" onClick={() => changeView('repair')} aria-current={view === 'repair' ? 'page' : undefined}><Rotate3D size={17} /> 修复播放问题</button>
         <button type="button" onClick={onCourse}><BookOpen size={17} /> 课程演示</button>
@@ -210,13 +232,23 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
         <button className="library-example" onClick={() => setAttach(undefined)}>取消</button>
       </div>}
       {view === 'settings' ? <PlaybackSettings preferences={savedPreferences.value} onChange={updatePreferences} /> :
+        view === 'notebooks' ? <Suspense fallback={<p role="status">正在加载笔记本…</p>}>
+          <Notebooks draft={draft} onSaved={() => setDraft(undefined)} onReplay={citation => {
+            void replay({ media_key: citation.mediaKey, title: citation.title, start: citation.start });
+          }} />
+        </Suspense> :
         view === 'subtitle' ? <SubtitleWorkbench /> :
         view === 'split' || view === 'repair' ? <Suspense fallback={<p role="status">正在加载媒体工具…</p>}>
           <MediaProcessing key={view} split={view === 'split'} />
         </Suspense> :
         view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
         active ? <BrowserPlayer key={playerVersion} media={active} startAt={resumeFrom} visible={visible} preferences={savedPreferences.value} onBack={() => changeView('media')}
-        onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }} />
+        onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }}
+        onNotebook={lines => { void addToNotebook(active, lines); }}
+        onGenerated={generatedCues => {
+          setActive(previous => previous?.id === active.id ? { ...previous, generatedCues } : previous);
+          setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues } : item));
+        }} />
         : library.length ? <div className="library-recent">
           <header className="library-quick">
             <div><h1>快速开始播放</h1><p>选择音视频及对应字幕文件，或直接打开媒体文件夹</p></div>{buttons}

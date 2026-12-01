@@ -34,11 +34,14 @@ export class ApiError extends Error {
 
 /** 同源请求使用浏览器会话，响应失败时显示服务端提示。 */
 export async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+  const audio = body instanceof Blob;
   const response = await fetch(`/api/${path}`, {
     method, signal,
-    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { headers: { 'Content-Type': audio ? body.type : 'application/json' }, body: audio ? body : JSON.stringify(body) }),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => {
+    throw new ApiError(response.status, '服务器未返回有效结果，请稍后重试。');
+  });
   if (!response.ok) throw new ApiError(response.status, typeof data.detail === 'string' ? data.detail : '暂时无法完成，请稍后再试。');
   return data as T;
 }

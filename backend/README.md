@@ -12,9 +12,28 @@
 
 「课程演示」沿用 W9 的固定短课，包含收藏、回忆、测验、出处回看和重试。课程进度写入独立的 SQLite，账号归属从登录会话取得。
 
-## 与桌面端的差异
+## 字幕 AI 与学习笔记本
 
-网页界面沿用媒体库、左侧导航和播放器字幕分栏。截至当前版本，自动转录、自动翻译、AI 整句讲解和 AI 笔记本仍由桌面端提供，需要在桌面端配置相应服务或模型。浏览器提供手动字幕工具和独立的课程演示，视频原文件和字幕文件仍在本机读取。
+- 在播放器的「字幕 AI」里，可以转录音轨、翻译字幕、讲解当前句和导出 SRT。结果会显示在单独的 AI 字幕轨里，当前标签页内可以继续使用，长期保留时请导出。
+- 转录在浏览器内将音频切成不超过三分钟的 MP3，再逐段提交给所配置的转录服务。网页服务转发音频，视频原文件保留在本机。翻译传入选中的字幕轨，讲解传入当前句和相邻字幕。
+- 从播放器选择「加入笔记本」，选择或新建目标后保存字幕资料。笔记本按网页账号保存在 SQLite，支持手写笔记、基于字幕的问答和摘要，以及生成四选一测验。引用可以跳到原视频的对应时间。更换设备时，浏览器会提示重新选择本地文件。
+
+### 部署方统一配置
+
+本机运行时设置进程环境变量。现有服务器在 `/etc/cuelearn-w9/web.env` 配置，保存后运行 `sudo systemctl restart cuelearn-w9-web`。密钥由服务端读取，网页的配置状态只返回功能是否可用。
+
+| 配置 | 用途 |
+| --- | --- |
+| `CUELEARN_AI_BASE_URL` | 兼容 API 的 HTTPS 基地址，包含服务商要求的版本路径，例如 `https://api.openai.com/v1` |
+| `CUELEARN_AI_API_KEY` | 服务端使用的 API 密钥 |
+| `CUELEARN_AI_CHAT_MODEL` | 支持 `/chat/completions` 和 JSON 对象输出的模型，用于翻译、讲解、笔记本问答、摘要和测验 |
+| `CUELEARN_AI_TRANSCRIBE_MODEL` | 支持 `/audio/transcriptions` 并返回带开始和结束时间的 `segments` 的模型 |
+| `CUELEARN_AI_TRANSCRIBE_FORMAT` | 默认 `verbose_json`。使用支持的分说话人模型时设为 `diarized_json`，网页使用其中的时间轴和文本 |
+| `CUELEARN_AI_TRANSCRIBE_BASE_URL`、`CUELEARN_AI_TRANSCRIBE_API_KEY` | 语音和文字使用独立服务时可覆盖对应的公共配置 |
+
+聊天和转录分别由对应的模型名称启用。留空时，网页照常播放、管理字幕、保存字幕资料和手写笔记。填写后可以用「示例视频」验证转录、翻译和讲解，再将字幕加入笔记本验证引用。
+
+API 格式见 [聊天接口](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) 和 [转录接口](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create)。
 
 ## 本机运行
 

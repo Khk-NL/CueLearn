@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { activeSubtitle, mediaTime, readSubtitles, subtitleAccept } from './files';
 import type { BrowserMedia } from './files';
 import { LearningCue } from './learning';
 import { playbackSpeeds } from './tools';
 import type { PlayerPreferences } from './tools';
+import { SubtitleAI } from './subtitle-ai';
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
-export function BrowserPlayer({ media, startAt, visible, preferences, onBack, onOpen, onPosition }: {
+export function BrowserPlayer({ media, startAt, visible, preferences, onBack, onOpen, onPosition, onGenerated, onNotebook }: {
   media: BrowserMedia;
   startAt: number;
   visible: boolean;
@@ -16,6 +17,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   onBack: () => void;
   onOpen: () => void;
   onPosition: (seconds: number) => void;
+  onGenerated: (lines: SrtLine[]) => void;
+  onNotebook: (lines: SrtLine[]) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -31,8 +34,10 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   const [captionMode, setCaptionMode] = useState(preferences.captions);
   const [follow, setFollow] = useState(preferences.follow);
   const [tracks, setTracks] = useState(media.subtitles);
-  const [track, setTrack] = useState(media.subtitles[0]);
-  const [lines, setLines] = useState<SrtLine[]>(media.sampleCues ?? []);
+  const [track, setTrack] = useState<File | 'ai' | undefined>(media.generatedCues ? 'ai' : media.subtitles[0]);
+  const [fileLines, setFileLines] = useState<SrtLine[]>([]);
+  const [showAI, setShowAI] = useState(false);
+  const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : media.sampleCues) ?? [];
   const [loop, setLoop] = useState<SrtLine>();
   const [error, setError] = useState('');
   const [screenError, setScreenError] = useState('');
@@ -47,14 +52,15 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   }, [media.file]);
 
   useEffect(() => {
-    if (!track) return;
+    if (!track || track === 'ai') return;
     let cancelled = false;
     setError('');
+    setFileLines([]);
     void readSubtitles(track).then(result => {
-      if (!cancelled) setLines(result);
+      if (!cancelled) setFileLines(result);
     }, cause => {
       if (!cancelled) {
-        setLines([]);
+        setFileLines([]);
         setError(cause instanceof Error ? cause.message : '无法读取这个字幕文件。');
       }
     });
@@ -202,14 +208,34 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
           }} />
         </div>
         <div className="browser-subtitle-tools">
-          {tracks.length > 1 && <select value={tracks.indexOf(track)} aria-label="字幕文件" onChange={event => {
-            setTrack(tracks[Number(event.target.value)]); setLoop(undefined);
-          }}>{tracks.map((file, index) => <option key={index} value={index}>{file.name}</option>)}</select>}
+          {(tracks.length > 1 || media.generatedCues) && <select value={track === 'ai' ? 'ai' : track ? tracks.indexOf(track) : 'sample'} aria-label="字幕文件" onChange={event => {
+            const value = event.target.value;
+            setTrack(value === 'ai' ? 'ai' : value === 'sample' ? undefined : tracks[Number(value)]);
+            setError('');
+            setLoop(undefined);
+          }}>
+            {media.sampleCues && <option value="sample">示例字幕</option>}
+            {tracks.map((file, index) => <option key={index} value={index}>{file.name}</option>)}
+            {media.generatedCues && <option value="ai">AI 生成字幕</option>}
+          </select>}
           <select aria-label="显示字幕语言" value={captionMode} onChange={event => setCaptionMode(event.target.value as PlayerPreferences['captions'])}>
             <option value="both">双语字幕</option><option value="en">仅英文</option><option value="zh">仅中文</option><option value="off">关闭画面字幕</option>
           </select>
           <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> 跟随播放</label>
+          <button className="media-command" type="button" aria-expanded={showAI} onClick={() => {
+            if (!showAI) video.current?.pause();
+            setShowAI(!showAI);
+          }}><Sparkles size={15} /> 字幕 AI</button>
+          <button className="media-command" type="button" disabled={!lines.length} onClick={() => onNotebook(lines)}>
+            <BookmarkPlus size={15} /> 加入笔记本
+          </button>
         </div>
+        {showAI && visible && <SubtitleAI media={media} lines={lines} duration={duration} active={active} onApply={result => {
+          onGenerated(result);
+          setTrack('ai');
+          setError('');
+          setLoop(undefined);
+        }} />}
         {error && <p role="alert" className="media-alert">{error}</p>}
         {lines.length ? <div className="browser-cue-list">
           {lines.map((line, index) => <button key={index} type="button" ref={index === active ? activeRow : undefined}

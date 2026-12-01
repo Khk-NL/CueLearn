@@ -19,6 +19,7 @@ export type BrowserMedia = {
   poster?: string;
   subtitles: File[];
   sampleCues?: SrtLine[];
+  generatedCues?: SrtLine[];
 };
 
 /** 把同目录、同名或带语言后缀的字幕配对给媒体文件。 */
