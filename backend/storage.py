@@ -67,6 +67,27 @@ class WebStorage:
                     reviewed_at TEXT NOT NULL,
                     PRIMARY KEY(item_id, request_id)
                 );
+                CREATE TABLE IF NOT EXISTS web_notebooks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    owner TEXT NOT NULL,
+                    title TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS web_notebooks_owner ON web_notebooks(owner, id);
+                CREATE TABLE IF NOT EXISTS web_notebook_sources (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    notebook INTEGER NOT NULL REFERENCES web_notebooks(id) ON DELETE CASCADE,
+                    media_key TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    lines TEXT NOT NULL,
+                    UNIQUE(notebook, media_key)
+                );
+                CREATE TABLE IF NOT EXISTS web_notebook_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    notebook INTEGER NOT NULL REFERENCES web_notebooks(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL CHECK(kind IN ('note', 'summary', 'question', 'quiz')),
+                    payload TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS web_notebook_entries_by_book ON web_notebook_entries(notebook, id);
             """)
 
     @staticmethod

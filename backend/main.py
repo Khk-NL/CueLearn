@@ -20,9 +20,12 @@ from backend.accounts import (
     Accounts, Confirmation, Credentials, MailAddress, PasswordReset, Registration,
     account_key, check_password, reset_account,
 )
+from backend.ai_provider import WebAI
 from backend.lesson import LESSON, QUESTIONS, public_question
 from backend.media_learning import media_router
+from backend.notebooks import notebook_router
 from backend.storage import WebStorage
+from backend.subtitle_ai import subtitle_ai_router
 
 ROOT = Path(__file__).resolve().parents[1]
 COOKIE = "cuelearn_w9"
@@ -141,6 +144,7 @@ def create_app(
     if invite and not 16 <= len(invite) <= 200:
         raise ValueError("CUELEARN_WEB_INVITE_CODE 长度必须为 16 至 200 字符。")
     email_enabled = os.environ.get("CUELEARN_WEB_EMAIL") == "1"
+    ai = WebAI()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -161,6 +165,8 @@ def create_app(
         return owner
 
     api.include_router(media_router(storage, session, ROOT / "resources" / "dictionary.sqlite"))
+    api.include_router(subtitle_ai_router(ai, session))
+    api.include_router(notebook_router(storage, ai, session))
 
     @api.get("/api/health")
     def health() -> dict[str, str]:
