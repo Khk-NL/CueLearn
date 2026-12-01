@@ -1,17 +1,18 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { BookOpen, Captions, Clock, Code2, FileVideo, Film, FolderOpen, Home, LogOut, NotebookPen, PlayCircle, Rotate3D, Scissors, Settings, Star } from 'lucide-react';
+import { BookOpen, Captions, Clapperboard, Code2, FolderOpen, GraduationCap, Home, LogOut, NotebookPen, Rotate3D, Scissors, Settings, Star } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { ApiError, request } from '../api';
 import type { Lesson } from '../api';
 import { BrowserPlayer } from './player';
 import { mediaKey, SavedLearning } from './learning';
 import type { ItemKind, LearningItem } from './learning';
-import { indexMedia, mediaAccept, mediaTime } from './files';
+import { indexMedia, mediaAccept } from './files';
 import type { BrowserMedia } from './files';
 import { defaultPreferences, PlaybackSettings, readPreferences, storePreferences, SubtitleWorkbench } from './tools';
 import type { PlayerPreferences } from './tools';
 import { readHistory, writeHistory } from './history';
 import type { SourceDraft } from './notebooks';
+import { LibraryHome } from './library-home';
 import './media.css';
 
 const MediaProcessing = lazy(async () => ({ default: (await import('./processing')).MediaProcessing }));
@@ -180,11 +181,6 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
   const chooseFiles = () => filesPicker.current?.click();
   /** 请求浏览器选择媒体目录。 */
   const chooseFolder = () => folderPicker.current?.click();
-  const buttons = <div className="library-actions">
-    <button type="button" className="media-command media-accent" onClick={chooseFiles}><FileVideo size={16} /> 打开文件</button>
-    <button type="button" className="media-command" onClick={chooseFolder}><FolderOpen size={16} /> 打开文件夹</button>
-  </div>;
-
   return <div className="media-shell"
     onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
     onDrop={event => {
@@ -204,18 +200,27 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
         void importFiles(files);
       }} />
     <aside className="media-nav">
-      <button type="button" className="media-brand" onClick={() => changeView('media')}>CueLearn</button>
+      <button type="button" className="media-brand" onClick={() => changeView('media')}><span><Captions size={22} /></span> CueLearn</button>
       <nav aria-label="媒体工作台">
-        <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
-        <button type="button" onClick={() => open(sampleMedia(lesson))} aria-current={active?.sample ? 'page' : undefined}><Captions size={17} /> 示例视频</button>
-        <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
-        <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
-        <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
-        <button type="button" onClick={() => changeView('notebooks')} aria-current={view === 'notebooks' ? 'page' : undefined}><NotebookPen size={17} /> 学习笔记本</button>
-        <button type="button" onClick={() => changeView('split')} aria-current={view === 'split' ? 'page' : undefined}><Scissors size={17} /> 切分长视频</button>
-        <button type="button" onClick={() => changeView('repair')} aria-current={view === 'repair' ? 'page' : undefined}><Rotate3D size={17} /> 修复播放问题</button>
-        <button type="button" onClick={onCourse}><BookOpen size={17} /> 课程演示</button>
-        <button type="button" onClick={() => changeView('settings')} aria-current={view === 'settings' ? 'page' : undefined}><Settings size={17} /> 设置中心</button>
+        <div className="media-nav-group">
+          <span className="media-nav-label">观看</span>
+          <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
+          <button type="button" onClick={() => open(sampleMedia(lesson))} aria-current={active?.sample ? 'page' : undefined}><Clapperboard size={17} /> 示例视频</button>
+          <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
+        </div>
+        <div className="media-nav-group">
+          <span className="media-nav-label">学习</span>
+          <button type="button" onClick={onCourse}><GraduationCap size={17} /> 课程演示</button>
+          <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
+          <button type="button" onClick={() => changeView('notebooks')} aria-current={view === 'notebooks' ? 'page' : undefined}><NotebookPen size={17} /> 学习笔记本</button>
+        </div>
+        <div className="media-nav-group">
+          <span className="media-nav-label">工具</span>
+          <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
+          <button type="button" onClick={() => changeView('split')} aria-current={view === 'split' ? 'page' : undefined}><Scissors size={17} /> 切分长视频</button>
+          <button type="button" onClick={() => changeView('repair')} aria-current={view === 'repair' ? 'page' : undefined}><Rotate3D size={17} /> 修复播放问题</button>
+          <button type="button" onClick={() => changeView('settings')} aria-current={view === 'settings' ? 'page' : undefined}><Settings size={17} /> 设置中心</button>
+        </div>
       </nav>
       <div className="media-nav-foot">
         <a href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer"><Code2 size={17} /> 获取源代码</a>
@@ -249,27 +254,8 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
           setActive(previous => previous?.id === active.id ? { ...previous, generatedCues } : previous);
           setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues } : item));
         }} />
-        : library.length ? <div className="library-recent">
-          <header className="library-quick">
-            <div><h1>快速开始播放</h1><p>选择音视频及对应字幕文件，或直接打开媒体文件夹</p></div>{buttons}
-          </header>
-          <section>
-            <h2><Clock size={16} /> 最近观看</h2>
-            <div className="library-cards">
-              {library.map(item => <button type="button" className="library-card" key={item.id} onClick={() => open(item)}>
-                <div>{item.poster ? <img src={item.poster} alt="" /> : <Film size={29} />}</div>
-                <strong>{item.title}</strong>
-                <span>{positions.current[item.id] ? '继续观看 · ' + mediaTime(positions.current[item.id]) : '立即播放'}</span>
-              </button>)}
-            </div>
-          </section>
-        </div> : <div className="library-empty">
-          <div className="library-empty-icon"><PlayCircle size={32} strokeWidth={1.75} /></div>
-          <h1>开启你的音视频学习之旅</h1>
-          <p>选择本地音视频文件及外挂字幕，或打开媒体文件夹。文件在本机播放。</p>
-          {buttons}
-          <button type="button" className="library-example" onClick={() => open(sampleMedia(lesson))}>试播示例视频</button>
-        </div>}
+        : <LibraryHome lesson={lesson} library={library} positions={positions.current} onFiles={chooseFiles} onFolder={chooseFolder}
+          onExample={seconds => open(sampleMedia(lesson), seconds)} onOpen={open} onTool={changeView} />}
     </main>
   </div>;
 }

@@ -132,7 +132,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
 
   return <section className="browser-player" onKeyDown={shortcut} aria-label="播放器">
     <header className="browser-player-bar">
-      <button className="media-icon" type="button" onClick={onBack} aria-label="返回媒体库"><ArrowLeft size={19} /></button>
+      <button className="media-command player-back" type="button" onClick={onBack}><ArrowLeft size={17} /> 返回媒体库</button>
       <h1 title={media.name}>{media.title}</h1>
       <button className="media-command" type="button" onClick={onOpen}><FilePlus2 size={16} /> 打开文件</button>
     </header>
@@ -198,7 +198,9 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
       </div>
       <aside className="browser-transcript" aria-label="字幕列表">
         <div className="browser-subtitle-bar">
-          <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2></div>
+          <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2>
+            {lines.length > 0 && <span className="browser-subtitle-count">{lines.length} 句</span>}
+          </div>
           <button className="media-icon" type="button" onClick={() => subtitlePicker.current?.click()}
             title="添加外挂字幕" aria-label="添加外挂字幕"><FilePlus2 size={18} /></button>
           <input ref={subtitlePicker} type="file" accept={subtitleAccept} hidden onChange={event => {
