@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { BookOpen, Captions, Clapperboard, Code2, FolderOpen, GraduationCap, Home, LogOut, NotebookPen, Rotate3D, Scissors, Settings, Star } from 'lucide-react';
+import { BookOpen, Captions, ChevronDown, Clapperboard, Code2, FolderOpen, GraduationCap, Home, LogOut, NotebookPen, Rotate3D, Scissors, Settings, Star, Wrench } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { ApiError, request } from '../api';
 import type { Lesson } from '../api';
@@ -33,10 +33,12 @@ function sampleMedia(lesson: Lesson): BrowserMedia {
 }
 
 /** 保留账号各自的最近观看列表与当前标签页的文件访问权限。 */
-export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: {
+export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, onCourse, onSignOut }: {
   lesson: Lesson;
   profile: string;
   visible: boolean;
+  startLabel: string;
+  onStart: () => void;
   onCourse: () => void;
   onSignOut: () => void;
 }) {
@@ -202,25 +204,26 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
     <aside className="media-nav">
       <button type="button" className="media-brand" onClick={() => changeView('media')}><span><Captions size={22} /></span> CueLearn</button>
       <nav aria-label="媒体工作台">
-        <div className="media-nav-group">
-          <span className="media-nav-label">观看</span>
-          <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
-          <button type="button" onClick={() => open(sampleMedia(lesson))} aria-current={active?.sample ? 'page' : undefined}><Clapperboard size={17} /> 示例视频</button>
-          <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
-        </div>
-        <div className="media-nav-group">
-          <span className="media-nav-label">学习</span>
-          <button type="button" onClick={onCourse}><GraduationCap size={17} /> 课程演示</button>
-          <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
-          <button type="button" onClick={() => changeView('notebooks')} aria-current={view === 'notebooks' ? 'page' : undefined}><NotebookPen size={17} /> 学习笔记本</button>
-        </div>
-        <div className="media-nav-group">
-          <span className="media-nav-label">工具</span>
-          <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
-          <button type="button" onClick={() => changeView('split')} aria-current={view === 'split' ? 'page' : undefined}><Scissors size={17} /> 切分长视频</button>
-          <button type="button" onClick={() => changeView('repair')} aria-current={view === 'repair' ? 'page' : undefined}><Rotate3D size={17} /> 修复播放问题</button>
-          <button type="button" onClick={() => changeView('settings')} aria-current={view === 'settings' ? 'page' : undefined}><Settings size={17} /> 设置中心</button>
-        </div>
+        <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
+        <button type="button" onClick={onCourse}><GraduationCap size={17} /> 新手第一课</button>
+        <details className="media-nav-menu">
+          <summary><BookOpen size={17} /> 我的学习 <ChevronDown className="media-nav-chevron" size={14} /></summary>
+          <div className="media-nav-group">
+            <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
+            <button type="button" onClick={() => changeView('word')} aria-current={view === 'word' ? 'page' : undefined}><BookOpen size={17} /> 词汇工坊</button>
+            <button type="button" onClick={() => changeView('notebooks')} aria-current={view === 'notebooks' ? 'page' : undefined}><NotebookPen size={17} /> 学习笔记本</button>
+          </div>
+        </details>
+        <details className="media-nav-menu">
+          <summary><Wrench size={17} /> 更多工具 <ChevronDown className="media-nav-chevron" size={14} /></summary>
+          <div className="media-nav-group">
+            <button type="button" onClick={() => open(sampleMedia(lesson))} aria-current={active?.sample ? 'page' : undefined}><Clapperboard size={17} /> 示例视频</button>
+            <button type="button" onClick={() => changeView('subtitle')} aria-current={view === 'subtitle' ? 'page' : undefined}><Captions size={17} /> 字幕工作台</button>
+            <button type="button" onClick={() => changeView('split')} aria-current={view === 'split' ? 'page' : undefined}><Scissors size={17} /> 切分长视频</button>
+            <button type="button" onClick={() => changeView('repair')} aria-current={view === 'repair' ? 'page' : undefined}><Rotate3D size={17} /> 修复播放问题</button>
+            <button type="button" onClick={() => changeView('settings')} aria-current={view === 'settings' ? 'page' : undefined}><Settings size={17} /> 设置中心</button>
+          </div>
+        </details>
       </nav>
       <div className="media-nav-foot">
         <a href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer"><Code2 size={17} /> 获取源代码</a>
@@ -254,8 +257,8 @@ export function MediaLibrary({ lesson, profile, visible, onCourse, onSignOut }: 
           setActive(previous => previous?.id === active.id ? { ...previous, generatedCues } : previous);
           setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues } : item));
         }} />
-        : <LibraryHome lesson={lesson} library={library} positions={positions.current} onFiles={chooseFiles} onFolder={chooseFolder}
-          onExample={seconds => open(sampleMedia(lesson), seconds)} onOpen={open} onTool={changeView} />}
+        : <LibraryHome lesson={lesson} library={library} positions={positions.current} startLabel={startLabel} onStart={onStart}
+          onFiles={chooseFiles} onFolder={chooseFolder} onExample={seconds => open(sampleMedia(lesson), seconds)} onOpen={open} />}
     </main>
   </div>;
 }

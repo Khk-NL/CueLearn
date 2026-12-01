@@ -36,7 +36,7 @@ CueLearn 是面向本机视频的英语学习应用，提供桌面端和浏览�
 
 ## 开发检查
 
-浏览器端登录后进入媒体库。W9 的固定课件和个人报告保留在「课程演示」。构建和本机启动见 [网页版说明](backend/README.md)。
+浏览器端登录后进入媒体库，可开始新手第一课或选自己的视频学习。第一课使用 W9 的固定课件并保留个人报告。构建和本机启动见 [网页版说明](backend/README.md)。
 
 Windows 本机可双击根目录 `start-cuelearn.cmd` 启动原有桌面前端。启动器明确使用 Node 22 和 Yarn Classic，避免某些 Corepack 包装命令固定使用系统 Node 24；依赖、原生模块和 SDK 排查见 [桌面启动说明](docs/desktop-startup.md)。
 

@@ -232,6 +232,9 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             <BookmarkPlus size={15} /> 加入笔记本
           </button>
         </div>
+        {lines.length > 0 && <p className="browser-subtitle-help">
+          点击一行字幕跳到原声。{captionMode !== 'zh' && captionMode !== 'off' && '点击视频下方的英文单词可以查词。'}
+        </p>}
         {showAI && visible && <SubtitleAI media={media} lines={lines} duration={duration} active={active} onApply={result => {
           onGenerated(result);
           setTrack('ai');
@@ -247,7 +250,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
               {captionMode !== 'en' && line.contentZh && <small>{line.contentZh}</small>}
             </span>
           </button>)}
-        </div> : <div className="browser-no-cues"><Captions size={26} /><p>还没有字幕</p>
+        </div> : <div className="browser-no-cues"><Captions size={26} /><strong>先给视频加字幕</strong>
+          <p>打开与视频对应的 SRT、VTT 或 ASS 文件，就能点着台词回放，也能在英文字幕里查词。</p>
           <button className="media-command" type="button" onClick={() => subtitlePicker.current?.click()}>打开 SRT / VTT / ASS</button></div>}
       </aside>
     </div>

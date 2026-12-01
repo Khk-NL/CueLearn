@@ -12,6 +12,13 @@ const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-dig
 
 /** 课程任务和报告使用独立的浏览器历史记录。 */
 type CourseRoute = '#course' | '#report';
+/** 当前可操作的练习区域。 */
+type CourseStep = 'watch' | 'recall' | 'quiz';
+
+/** 首答正确或完成错题后的新语境题，即可结束本节练习。 */
+function courseComplete(state: Progress) {
+  return state.answers[0]?.correct === true || state.answers.length > 1;
+}
 
 /** 将引用位置显示为播放器使用的分钟和秒钟。 */
 function stamp(seconds: number) {
@@ -58,7 +65,7 @@ function Recall({ task, busy, onRate }: { task: Task; busy: boolean; onRate: (ra
   const elapsedMs = useReviewClock(busy);
   const last = task.state.reviews.at(-1);
   return <section className="panel recall" id="recall">
-    <div className="panel-title"><BookOpen size={19} /><h2>语境回忆</h2></div>
+    <div className="panel-title"><BookOpen size={19} /><h2 id="practice-title">语境回忆</h2></div>
     <div className="toggle" aria-label="回忆模式">
       <button type="button" aria-pressed={guided} onClick={() => setGuided(true)}>基础引导</button>
       <button type="button" aria-pressed={!guided} onClick={() => setGuided(false)}>独立挑战</button>
@@ -67,10 +74,11 @@ function Recall({ task, busy, onRate }: { task: Task; busy: boolean; onRate: (ra
     {guided && <p className="hint"><CircleHelp size={16} />{task.lesson.hint}</p>}
     {revealed ? <>
       <p className="meaning">{task.lesson.meaning}</p>
+      <p className="muted">选一个最符合你刚才回忆情况的答案。</p>
       <div className="ratings">{(Object.keys(ratingLabels) as Rating[]).map(rating =>
         <button type="button" key={rating} disabled={busy || !task.state.saved} onClick={() => onRate(rating, elapsedMs())}>{ratingLabels[rating]}</button>)}</div>
       {!task.state.saved && <p className="muted">先收藏原句，再保存评分。</p>}
-    </> : <button className="secondary" type="button" onClick={() => setRevealed(true)}>显示释义 <ArrowDown size={15} /></button>}
+    </> : <button className="primary" type="button" onClick={() => setRevealed(true)}>显示释义 <ArrowDown size={15} /></button>}
     {last && <p className="saved-line"><Check size={16} /> 最近自评为「{ratingLabels[last.rating]}」</p>}
   </section>;
 }
@@ -90,15 +98,16 @@ function Feedback({ answer, number, cues, disabled, onSource }: {
 }
 
 /** 使用服务端题目和保存后的反馈驱动测验。 */
-function Quiz({ task, busy, onAction, onSource }: {
-  task: Task; busy: boolean; onAction: (action: Action) => void; onSource: (cue: Cue, question?: string) => void;
+function Quiz({ task, busy, onAction, onSource, onReport }: {
+  task: Task; busy: boolean; onAction: (action: Action) => void;
+  onSource: (cue: Cue, question?: string) => void; onReport: () => void;
 }) {
   const [selected, setSelected] = useState<{ question: string; choice: number }>();
   const { question, answers, reviews } = task.state;
   const choice = selected && selected.question === question?.id ? selected.choice : undefined;
   return <section className="panel quiz" id="quiz">
-    <div className="panel-title"><ClipboardList size={19} /><h2>语境小测</h2></div>
-    <p className="muted">本轮资料为《{task.lesson.title}》。提交后可从解析跳回对应原句。</p>
+    <div className="panel-title"><ClipboardList size={19} /><h2 id="practice-title">语境小测</h2></div>
+    {!answers.length && <p className="muted">根据刚才听到的句子选一个答案。提交后会看到解析。</p>}
     {answers.map((answer, i) => <Feedback key={answer.questionId} answer={answer} number={i} cues={task.lesson.cues} disabled={busy} onSource={onSource} />)}
     {!reviews.length ? <p className="empty">完成一次语境回忆后即可开始测验。</p> : question ? (
       <form onSubmit={event => {
@@ -112,25 +121,26 @@ function Quiz({ task, busy, onAction, onSource }: {
         </fieldset>
         <button className="primary" disabled={choice === undefined || busy}>{answers.length ? '提交重试' : '提交答案'} <ArrowRight size={16} /></button>
       </form>
-    ) : answers.length === 1 && !answers[0].correct && <p className="empty">先打开反馈里的出处，再做一道新语境题。</p>}
+    ) : courseComplete(task.state) ?
+      <button type="button" className="primary" onClick={onReport}>查看学习报告 <ArrowRight size={16} /></button> :
+      <p className="empty">点上面的「回看出处」，解锁一道新语境题。</p>}
   </section>;
 }
 
-/** 按练习的实际完成状态显示步骤，点步骤可以定位到对应区域。 */
-function CourseSteps({ state }: { state: Progress }) {
-  const steps = [
-    { id: 'watch', label: '听原句并收藏', done: state.saved },
-    { id: 'recall', label: '回忆词义', done: state.reviews.length > 0 },
-    { id: 'quiz', label: '语境小测', done: state.answers.length > 0 },
+/** 让学习者回看已解锁的步骤，并标出下一项可完成的练习。 */
+function CourseSteps({ state, current, onStep }: { state: Progress; current: CourseStep; onStep: (step: CourseStep) => void }) {
+  const steps: { id: CourseStep; label: string; done: boolean; unlocked: boolean }[] = [
+    { id: 'watch', label: '听原句并收藏', done: state.saved, unlocked: true },
+    { id: 'recall', label: '回忆词义', done: state.reviews.length > 0, unlocked: state.saved },
+    { id: 'quiz', label: '语境小测', done: courseComplete(state), unlocked: state.reviews.length > 0 },
   ];
-  const next = steps.findIndex(step => !step.done);
   return <ol className="course-steps" aria-label="本节学习步骤">
-    {steps.map(({ id, label, done }, index) => <li key={id}>
-      <button type="button" aria-current={index === next ? 'step' : undefined}
-        onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>
+    {steps.map(({ id, label, done, unlocked }, index) => <li key={id}>
+      <button type="button" aria-current={id === current ? 'step' : undefined} disabled={!unlocked}
+        onClick={() => onStep(id)}>
         <span className="course-step-number" aria-hidden="true">{done ? <Check size={16} /> : index + 1}</span>
         <span>{label}</span>
-        {done && <small>已完成</small>}
+        <small>{done ? '已完成' : id === current ? '当前步骤' : '待完成'}</small>
       </button>
     </li>)}
   </ol>;
@@ -173,11 +183,32 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [selectedStep, setSelectedStep] = useState<CourseStep>();
   const video = useRef<HTMLVideoElement>(null);
+  const practice = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const pending = useRef<{ action: Action; signature: string; requestId: string } | null>(null);
   const locked = busy || Boolean(error && pending.current);
   const { lesson, state } = task;
+  const step: CourseStep = selectedStep ?? (!state.saved ? 'watch' : !state.reviews.length ? 'recall' : 'quiz');
+
+  /** 跳到当前练习区域，键盘操作也从该区域继续。 */
+  function focusPractice() {
+    requestAnimationFrame(() => practice.current?.focus());
+  }
+
+  /** 播放用户主动选择的课程示例。 */
+  async function playLesson() {
+    const player = video.current;
+    if (!player) return;
+    setError('');
+    try {
+      await player.play();
+      player.scrollIntoView({ block: 'nearest' });
+    } catch {
+      setError('视频暂时无法播放，请用视频下方的播放按钮重试，或先阅读字幕。');
+    }
+  }
 
   /** 提交一次动作，网络中断后同一操作可安全重传。 */
   async function record(action: Action, retry = false) {
@@ -192,6 +223,11 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
       const result = await request<Progress>('task/events', 'POST', { ...action, request_id: requestId });
       onProgress(result);
       pending.current = null;
+      if (action.kind === 'save') video.current?.pause();
+      if (action.kind !== 'source') {
+        setSelectedStep(undefined);
+        focusPractice();
+      }
     } catch (cause) {
       if (cause instanceof ApiError) {
         pending.current = null;
@@ -253,12 +289,17 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
       {pending.current && <button disabled={busy} onClick={() => void record(pending.current!.action, true)}>重试保存</button>}
     </div>}
     {report ? <Report state={state} cues={lesson.cues} onBack={() => onRoute('#course')} /> : <main className="wrap work">
-      <div className="task-heading"><div>
-        <h1>{lesson.title}</h1><p>跟着视频原声回忆词义，再换一个语境试试看。</p></div>
+      <div className="task-heading">
+        <p className="course-kicker">新手第一课</p>
+        <h1>{lesson.title}</h1>
+        <p>听一段原声，试着猜出词义，再用一道题检验理解。</p>
       </div>
-      <CourseSteps state={state} />
+      <CourseSteps state={state} current={step} onStep={value => {
+        setSelectedStep(value);
+        focusPractice();
+      }} />
       <div className="task-grid">
-        <section className="media panel" id="watch">
+        <section className="media panel course-video">
           <video ref={video} controls playsInline preload="metadata" src={lesson.video} poster={lesson.poster} aria-label="context 视频语境课">
             <track default kind="captions" srcLang="en" label="English" src={lesson.captions} />
           </video>
@@ -267,14 +308,30 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
             <ul>{lesson.cues.map(cue => <li key={cue.id}>
               <button className="cue" disabled={locked} onClick={() => void source(cue)}><time>{stamp(cue.seconds)}</time><span>{cue.text}</span></button>
             </li>)}</ul>
-            <button className="primary" disabled={state.saved || locked} onClick={() => void record({ kind: 'save' })}>
-              {state.saved ? <><Check size={16} /> 已收藏 context</> : <><BookOpen size={16} /> 收藏 context 与原句</>}
-            </button>
+            {step === 'quiz' && state.answers.length > 0 && state.sources.some(item => item.questionId) && state.question &&
+              <button type="button" className="secondary lesson-return-quiz" onClick={focusPractice}>回到小测 <ArrowRight size={16} /></button>}
           </div>
         </section>
-        <Recall key={state.reviews.length} task={task} busy={locked} onRate={(rating, duration_ms) => void record({ kind: 'review', rating, duration_ms })} />
+        <div className="course-practice" ref={practice} tabIndex={-1} role="region" aria-labelledby="practice-title">
+          {step === 'watch' ? <section className="panel lesson-watch">
+            <div className="panel-title"><Play size={19} /><h2 id="practice-title">先听一句原声</h2></div>
+            <p>听到 <strong lang="en">{lesson.word}</strong> 时，留意前后的词。也可以先读视频下方的字幕。</p>
+            <div className="lesson-watch-actions">
+              <button type="button" className="secondary" onClick={() => void playLesson()}><Play size={17} /> 播放示例</button>
+              {state.saved ?
+                <button type="button" className="primary" onClick={() => { setSelectedStep('recall'); focusPractice(); }}>去回忆词义 <ArrowRight size={15} /></button> :
+                <button type="button" className="primary" disabled={locked} onClick={() => void record({ kind: 'save' })}>
+                  <BookOpen size={16} /> 收藏 {lesson.word} 与原句
+                </button>}
+            </div>
+            <small>{state.saved ? '原句已收藏。' : '收藏后就可以练习回忆词义。'}</small>
+          </section> : step === 'recall' ?
+            <Recall key={state.reviews.length} task={task} busy={locked}
+              onRate={(rating, duration_ms) => void record({ kind: 'review', rating, duration_ms })} /> :
+            <Quiz task={task} busy={locked} onAction={action => void record(action)}
+              onSource={(cue, question) => void source(cue, question)} onReport={() => onRoute('#report')} />}
+        </div>
       </div>
-      <Quiz task={task} busy={locked} onAction={action => void record(action)} onSource={(cue, question) => void source(cue, question)} />
     </main>}
   </div>;
 }
@@ -321,6 +378,8 @@ function App() {
   const course = hash === '#course' || hash === '#report';
   return <>
     <div hidden={course}><MediaLibrary key={task.browserProfile} profile={task.browserProfile} lesson={task.lesson}
+      startLabel={courseComplete(task.state) ? '查看第一课报告' : task.state.saved ? '继续第一课' : '开始第一课'}
+      onStart={() => navigate(courseComplete(task.state) ? '#report' : '#course')}
       visible={!course} onCourse={() => navigate('#course')} onSignOut={() => setTask(null)} /></div>
     {course && <Workspace task={task} report={hash === '#report'} onRoute={navigate}
       onProgress={state => setTask(previous => previous && { ...previous, state })}
