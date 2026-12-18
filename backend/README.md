@@ -81,3 +81,13 @@ uv run uvicorn backend.main:app --host 127.0.0.1 --port 8012
 登录 → 开始第一课 → 播放短课并收藏 context → 显示释义后选「模糊」 → 首答选「一场比赛」 → 回看 00:07 → 完成新语境题 → 查看学习报告并刷新。报告会按实际顺序列出自评、作答和出处记录。
 
 补充材料与尚待验收项见 [W9 方案核对](../docs/w9-plan-review.md)。
+
+## 期末演示模式
+
+用 Node 22 和 Yarn Classic 安装依赖并运行 `yarn web:build`，用 `uv sync` 安装后端依赖。将 PocketBase 0.40.4 的可执行文件放在项目根目录或 .local/pocketbase 下。
+
+1. 在仓库根目录运行 `.\start-pocketbase.cmd web`。首次自动选择端口，以后使用 .local/web/port.txt 记录的同一端口。账号归属包含服务地址，换端口会切换进度空间。数据目录为 .local/web/pb_data，加载 backend/pb_migrations，独立于桌面端。
+2. 首次按 PocketBase 控制台的安装链接创建管理员。在 users 集合创建两个普通演示账号。管理员仅用于后台，不要录制安装链接、密码或令牌。
+3. 另开终端运行 `.\start-web.cmd`，打开 http://127.0.0.1:8012 。脚本设置 CUELEARN_PB_EVENTS=1。手动启动或服务器部署时需同时加载上述迁移、设置该变量并重新登录。关闭该开关时原有账号服务和 SQLite 进度逻辑保持不变。
+4. 用新账号学第一课。收藏 context，选择回忆评分，首次选错，回看 00:07，再选“帮助理解这首诗的背景信息”。在后台 web_lesson_events 按 owner 筛选，查看 kind 为 save、review、answer、source、answer 的记录。对照两条 answer 的 result.correct 和网页报告。
+5. GET /api/task 仍从 SQLite 还原进度。POST /api/task/events 校验后向 PocketBase 追加事件，同步失败时本地事务回滚，按原请求编号重试。两库不具备跨库原子性。已有历史不回填。普通用户只能查询和追加本人记录，不能修改或删除。会话关联的 PocketBase 用户令牌保存在服务端 SQLite，退出时随会话删除。不要打包 .local、数据库、环境配置或令牌。

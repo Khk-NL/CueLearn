@@ -100,8 +100,8 @@ class Accounts:
         except (URLError, TimeoutError, ValueError) as exc:
             raise HTTPException(502, "账号服务暂不可用。") from exc
 
-    def authenticate(self, login: Credentials, *, require_verified: bool) -> str:
-        """验证密码后，只向应用提供用于查找学习记录的账号键。"""
+    def authenticate(self, login: Credentials, *, require_verified: bool) -> tuple[str, str]:
+        """验证密码后，返回服务端使用的普通账号和令牌。"""
         result = self.post("auth-with-password", {
             "identity": login.identity.strip(), "password": login.password,
         }, "账号或密码不正确。", status=401)
@@ -111,4 +111,4 @@ class Accounts:
             raise HTTPException(502, "账号服务暂不可用。")
         if require_verified and not record.get("verified"):
             raise HTTPException(403, "请先验证邮箱。可以在登录页重新发送验证邮件。")
-        return account_key(self.base, account)
+        return account, result.get("token", "")

@@ -31,6 +31,10 @@ class WebStorage:
                 CREATE TABLE IF NOT EXISTS web_sessions (
                     digest TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS web_session_auth (
+                    digest TEXT PRIMARY KEY REFERENCES web_sessions(digest) ON DELETE CASCADE,
+                    account TEXT NOT NULL, token TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS web_events (
                     id INTEGER PRIMARY KEY,
                     owner TEXT NOT NULL,
@@ -95,11 +99,14 @@ class WebStorage:
         """数据库仅保存会话令牌的散列。"""
         return hashlib.sha256(token.encode()).hexdigest()
 
-    def create_session(self, token: str, owner: str, now: int, expires: int):
+    def create_session(self, token: str, owner: str, now: int, expires: int,
+                       auth: tuple[str, str] | None = None):
         """登记新会话，同时删除已过期会话。"""
         with self.connect() as db:
             db.execute("DELETE FROM web_sessions WHERE expires <= ?", (now,))
             db.execute("INSERT INTO web_sessions VALUES (?, ?, ?)", (self.digest(token), owner, expires))
+            if auth:
+                db.execute("INSERT INTO web_session_auth VALUES (?, ?, ?)", (self.digest(token), *auth))
 
     def session_owner(self, token: str, now: int) -> str | None:
         """从有效会话解析账号。"""

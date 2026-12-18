@@ -19,6 +19,24 @@ if not defined PB_PORT (
     exit /b 1
 )
 
+if /i "%~1"=="web" (
+    if not exist ".local\web" mkdir ".local\web" || exit /b 1
+    if exist ".local\web\port.txt" goto web_existing
+    >".local\web\port.txt" echo %PB_PORT%
+    goto web_start
+)
+goto desktop
+
+:web_existing
+set /p PB_PORT=<".local\web\port.txt"
+:web_start
+    set PB_PORT | findstr /r /x "PB_PORT=8[01][0-9][0-9]" >nul || exit /b 1
+    echo PocketBase admin: http://127.0.0.1:%PB_PORT%/_/
+    echo Start the web app in another terminal: start-web.cmd %PB_PORT%
+    "%PB_EXE%" serve --http="127.0.0.1:%PB_PORT%" --dir ".local\web\pb_data" --migrationsDir "backend\pb_migrations"
+    exit /b %ERRORLEVEL%
+
+:desktop
 echo PocketBase URL: http://127.0.0.1:%PB_PORT%
 echo Set this URL in CueLearn's learning page if the port is not 8090.
 "%PB_EXE%" serve --http="127.0.0.1:%PB_PORT%" --dir "pb_data" --migrationsDir "pb_migrations"

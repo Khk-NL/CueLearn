@@ -24,6 +24,7 @@ from backend.ai_provider import WebAI
 from backend.lesson import LESSON, QUESTIONS, public_question
 from backend.media_learning import media_router
 from backend.notebooks import notebook_router
+from backend.lesson_events import publish_event
 from backend.storage import WebStorage
 from backend.subtitle_ai import subtitle_ai_router
 
@@ -140,6 +141,7 @@ def create_app(
             or not origin.hostname or origin.username or origin.password or origin.path or origin.query or origin.fragment):
         raise ValueError("CUELEARN_POCKETBASE_URL 必须是本机 HTTP 或 HTTPS 服务来源。")
     accounts = Accounts(pb)
+    publish = os.environ.get("CUELEARN_PB_EVENTS") == "1"
     invite = os.environ.get("CUELEARN_WEB_INVITE_CODE", "")
     if invite and not 16 <= len(invite) <= 200:
         raise ValueError("CUELEARN_WEB_INVITE_CODE 长度必须为 16 至 200 字符。")
@@ -221,12 +223,16 @@ def create_app(
 
     @api.post("/api/session")
     def sign_in(login: Credentials, request: Request, response: Response) -> dict[str, bool]:
-        owner = accounts.authenticate(login, require_verified=email_enabled)
+        account, pb_token = accounts.authenticate(login, require_verified=email_enabled)
+        owner = account_key(pb, account)
+        if publish and not pb_token:
+            raise HTTPException(502, "PocketBase 未返回学习记录所需的用户令牌。")
         if old_token := request.cookies.get(COOKIE):
             storage.close_session(old_token)
         now = int(time.time())
         token = secrets.token_urlsafe(32)
-        storage.create_session(token, owner, now, now + SESSION_SECONDS)
+        storage.create_session(token, owner, now, now + SESSION_SECONDS,
+                               (account, pb_token) if publish else None)
         response.set_cookie(COOKIE, token, httponly=True, secure=secure, samesite="strict",
                             max_age=SESSION_SECONDS, path="/api")
         return {"signedIn": True}
@@ -245,7 +251,8 @@ def create_app(
                     "browserProfile": owner}
 
     @api.post("/api/task/events")
-    def record(action: Action, owner: Annotated[str, Depends(session)]) -> dict:
+    def record(action: Action, request: Request, owner: Annotated[str, Depends(session)]) -> dict:
+        """启用同步时，只有 PocketBase 确认写入后才提交本地进度。"""
         payload = action.model_dump_json()
         key = str(action.request_id)
         with storage.connect() as db:
@@ -261,6 +268,15 @@ def create_app(
                 return lesson_state(events)
             result = event_result(action, lesson_state(events))
             storage.append(db, owner, LESSON["id"], key, action.kind, payload, result)
+            if publish:
+                auth = db.execute("SELECT account, token FROM web_session_auth WHERE digest = ?",
+                                  (storage.digest(request.cookies[COOKIE]),)).fetchone()
+                if not auth:
+                    raise HTTPException(401, "请重新登录以同步学习记录。")
+                publish_event(pb, auth["token"], {
+                    "owner": auth["account"], "lesson": LESSON["id"], "request_id": key,
+                    "kind": action.kind, "input": action.model_dump(mode="json"), "result": result,
+                })
             return lesson_state(storage.events(db, owner, LESSON["id"]))
 
     public = static_dir or ROOT / "frontend" / "dist"
