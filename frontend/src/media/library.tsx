@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { BookOpen, Captions, ChevronDown, Clapperboard, FolderOpen, GraduationCap, Home, LogOut, NotebookPen, Orbit, Rotate3D, Scissors, Settings, Star, Wrench } from 'lucide-react';
+import { AudioLines, BookOpen, Captions, ChevronDown, Clapperboard, FolderOpen, GraduationCap, Home, LogOut, NotebookPen, Orbit, Rotate3D, Scissors, Settings, Star, Wrench } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { ApiError, assetUrl, request } from '../api';
 import type { Lesson } from '../api';
@@ -208,7 +208,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
         void importFiles(files);
       }} />
     <aside className="media-nav">
-      <button type="button" className="media-brand" onClick={() => changeView('media')}><span><Captions size={24} /></span><strong>CueLearn<small>LANGUAGE SYSTEMS</small></strong></button>
+      <button type="button" className="media-brand" onClick={() => changeView('media')}><span><AudioLines size={24} strokeWidth={3} /></span><strong>CueLearn<small>LANGUAGE SYSTEMS</small></strong></button>
       <div className="nav-section-label">NAVIGATION / 工作台</div>
       <nav aria-label="媒体工作台">
         <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
@@ -233,7 +233,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
           </div>
         </details>
       </nav>
-      <div className="nav-deck-card"><span>FOCUS WORD / 当前语境</span><strong>{previewTitle}</strong><button type="button" onClick={() => onCourse(catalog.some(sample => sample.id === lesson.id) ? lesson.id : catalog[0].id)}>进入学习 <GraduationCap size={15} /></button><i aria-hidden="true">✦</i></div>
+      <div className="nav-deck-card"><span>LESSON / 当前课程</span><strong>{previewTitle}</strong><button type="button" onClick={() => onCourse(catalog.some(sample => sample.id === lesson.id) ? lesson.id : catalog[0].id)}>进入学习 <GraduationCap size={15} /></button></div>
       <div className="media-nav-foot">
         <a href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer"><Orbit size={17} /> 获取源代码</a>
         <button type="button" disabled={leaving} onClick={() => void signOut()}><LogOut size={17} /> 退出账号</button>

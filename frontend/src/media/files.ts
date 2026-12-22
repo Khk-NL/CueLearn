@@ -60,7 +60,7 @@ export async function readSubtitles(file: File) {
   return lines.toSorted((a, b) => a.start - b.start);
 }
 
-/** 页面提供的单语字幕采用 WebVTT，保留原时间轴并跳过注释块。 */
+/** 保留 WebVTT 时间轴，按服务端转义顺序的逆序还原纯文本。 */
 export function parseVtt(text: string) {
   const lines: SrtLine[] = [];
   for (const block of text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
@@ -72,7 +72,9 @@ export function parseVtt(text: string) {
     const parts = match.slice(1).map(Number);
     const start = parts.slice(0, 4).reduce((time, part, i) => time + part * [3600, 60, 1, .001][i], 0);
     const end = parts.slice(4).reduce((time, part, i) => time + part * [3600, 60, 1, .001][i], 0);
-    const contentEn = rows.slice(timing + 1).join('\n').trim();
+    const contentEn = rows.slice(timing + 1).join('\n').trim()
+      .replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll('&quot;', '"')
+      .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
     if (contentEn && end > start) lines.push({ index: lines.length, start, end, contentEn, contentZh: '' });
   }
   return lines;

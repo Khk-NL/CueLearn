@@ -6,6 +6,7 @@ import type { Action, Answer, Cue, Progress, Rating, Task } from './api';
 import './style.css';
 import { AccountPage, readMailLink } from './account';
 import { MediaLibrary } from './media/library';
+import './workspace.css';
 
 const ratingLabels: Record<Rating, string> = { forgot: '忘记', unsure: '模糊', remembered: '记得' };
 const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });

@@ -3,11 +3,11 @@ import { useEffect, useRef } from 'react';
 /** 粒子的初始位置、当前位移及速度均以 CSS 像素表示。 */
 type Particle = { x: number; y: number; dx: number; dy: number; vx: number; vy: number; size: number; opacity: number };
 
-const colors = ['#b56c16', '#cd8617', '#edae3e'];
+const colors = ['#ffffff', '#ffe100', '#ffffff'];
 
 /** 让粒子沿三条旋转的弧分布，周围保留少量疏散的颗粒。 */
 function createParticles(width: number, height: number) {
-  const count = Math.min(3600, Math.max(600, Math.round(width * height / 380)));
+  const count = Math.min(650, Math.max(160, Math.round(width * height / 1200)));
   const depth = Math.min(width * .48, height * .52);
   return Array.from({ length: count }, (_, index): Particle => {
     const radius = Math.pow(Math.random(), .87);
@@ -43,7 +43,7 @@ export function AccountParticles() {
     let lastFrame = 0;
     let gesture: { id: number; x: number; y: number } | null = null;
 
-    /** 用三种琥珀色和细微的透明度差表示粒子层次。 */
+    /** 用黄白双色和细微的透明度差表示粒子层次。 */
     const draw = () => {
       context.clearRect(0, 0, width, height);
       for (let color = 0; color < colors.length; color++) {

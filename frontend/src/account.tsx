@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Captions, Eye, EyeOff, Film, Mail, MousePointer2, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Captions, Eye, EyeOff, AudioLines, Mail, Play, X, ShieldCheck, LockKeyhole, UserRound, CodeXml, ScanLine } from 'lucide-react';
 import { AccountParticles } from './account-particles';
 import { ApiError, request } from './api';
 import type { Task } from './api';
@@ -30,26 +30,34 @@ export function readMailLink() {
   return null;
 }
 
-/** 用实际课程预览展示 CueLearn 的视频英语学习场景。 */
+/** 预览按需加载，关闭时卸载媒体并停止播放。 */
 function LearningIntro() {
+  const preview = useRef<HTMLDialogElement>(null);
   const [playing, setPlaying] = useState(false);
   return <section className="account-intro" aria-labelledby="account-headline">
-    <div className="brand"><Captions size={25} /> CueLearn</div>
+    <AccountParticles />
+    <div className="signal-logo"><AudioLines size={33} strokeWidth={3} />CueLearn</div>
     <div className="account-copy">
-      <h1 id="account-headline">在视频里<br /><span>学英语</span></h1>
-      <p>跟着字幕听原声，收藏想学的表达。复习时回到那一段视频，再用小测看看自己记住了多少。</p>
+      <div className="signal-id"><i />VIDEO LEARNING &nbsp; / &nbsp; 01</div>
+      <h1 id="account-headline">在视频里<span>学英语</span></h1>
+      <p>跟着字幕听原声，收藏想学的表达。</p>
+      <button className="preview-play" type="button" onClick={() => {
+        setPlaying(true);
+        preview.current?.showModal();
+      }} aria-label="播放课程预览">
+        <Play size={16} fill="currentColor" /> 课程预览
+        <span aria-hidden="true">{[7,14,10,22,12,17,9,14,6,12,8].map((height,i) =>
+          <i key={i} style={{height, animationDelay: i * -0.13 + 's'}} />)}</span>
+      </button>
     </div>
-    <div className="account-preview">
-      <div className="preview-title"><Film size={17} aria-hidden="true" /> <span>课程片段 · Context 与 Contest</span></div>
-      {playing ? <video controls autoPlay playsInline src="/media/context.mp4" poster="/media/context.jpg" aria-label="英语学习课程预览">
+    <dialog className="signal-preview" ref={preview} onClose={() => setPlaying(false)} aria-label="课程预览">
+      <div><Captions size={20} />Context 与 Contest
+        <button type="button" aria-label="关闭预览" onClick={() => preview.current?.close()}><X /></button>
+      </div>
+      {playing && <video controls autoPlay playsInline src="/media/context.mp4" poster="/media/context.jpg" aria-label="英语学习课程预览">
         <track kind="captions" src="/media/context.vtt" srcLang="en" label="English" default />
-      </video> : <button className="preview-play" type="button" onClick={() => setPlaying(true)} aria-label="播放课程预览">
-        <img src="/media/context.jpg" alt="" />
-        <span className="preview-icon"><Play size={22} fill="currentColor" aria-hidden="true" /></span>
-        <span className="preview-line">Words are easier to remember in <strong>context</strong>.</span>
-      </button>}
-      <div className="preview-tools"><span><Captions size={15} /> 字幕回放</span><span><BookOpen size={15} /> 语境复习</span></div>
-    </div>
+      </video>}
+    </dialog>
   </section>;
 }
 
@@ -57,7 +65,7 @@ function LearningIntro() {
 function PasswordField({ name, label, fresh }: { name: string; label: string; fresh: boolean }) {
   const [visible, setVisible] = useState(false);
   return <div className="account-field">
-    <label htmlFor={name}>{label}</label>
+    <label htmlFor={name}><LockKeyhole size={15}/>{label}</label>
     <div className="password-field">
       <input id={name} name={name} type={visible ? 'text' : 'password'} required
         minLength={fresh ? 12 : 1} maxLength={fresh ? 64 : 256}
@@ -136,10 +144,10 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
   }
 
   return <main className="account-page">
-    <AccountParticles />
     <LearningIntro />
     <section className="account-panel" aria-labelledby="account-form-title">
       <div className="account-card">
+        <div className="signal-access"><ScanLine size={18}/> CUELEARN / ACCESS <i /></div>
         {mode !== 'login' && <button type="button" className="account-link account-back" disabled={busy} onClick={() => changeMode('login')}>
           <ArrowLeft size={16} /> 返回登录
         </button>}
@@ -147,7 +155,7 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
         <p className="account-description">{form.description}</p>
         <form key={mode} onSubmit={submit}>
           {(mode === 'login' || needsEmail) && <div className="account-field">
-            <label htmlFor="identity">{needsEmail ? '邮箱' : '账号'}</label>
+            <label htmlFor="identity"><UserRound size={15}/>{needsEmail ? '邮箱' : '账号'}</label>
             <input id="identity" name="identity" type={needsEmail ? 'email' : 'text'} required maxLength={254}
               value={identity} onChange={event => setIdentity(event.target.value)}
               autoComplete={mode === 'login' ? 'username' : 'email'} />
@@ -158,7 +166,7 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
             <p className="account-help">使用 12 到 64 位密码。</p>
           </>}
           {mode === 'register' && <div className="account-field">
-            <label htmlFor="invite">邀请码</label><input id="invite" name="invite" required maxLength={200} autoComplete="off" />
+            <label htmlFor="invite"><ScanLine size={15}/>邀请码</label><input id="invite" name="invite" required maxLength={200} autoComplete="off" />
           </div>}
           {error && <p role="alert" className="account-error">{error}</p>}
           {notice && <p role="status" className="account-notice">{notice}</p>}
@@ -173,11 +181,11 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
             <button className="account-link" type="button" disabled={busy} onClick={() => changeMode('verification')}>验证邮箱</button>
           </>}
         </div>}
-        {(mode === 'login' || mode === 'register') && <p className="account-privacy">学习进度和测验结果会保存到你的账号。</p>}
-        <a className="account-source" href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer">源代码与开源许可</a>
+        {(mode === 'login' || mode === 'register') && <p className="account-privacy"><ShieldCheck size={15}/>学习进度和测验结果会保存到你的账号。</p>}
+        <a className="account-source" href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer"><CodeXml size={15}/>源代码与开源许可</a>
         {optionsError && <p className="account-help" role="status">暂时无法获取注册与邮件设置。可以继续登录。</p>}
       </div>
     </section>
-    <p className="account-gesture"><MousePointer2 size={14} aria-hidden="true" /> 拖动背景，拨动粒子</p>
+    <footer className="signal-footer"><span><AudioLines />原声精听</span><span><Captions />逐句字幕</span><span><BookOpen />语境复习</span></footer>
   </main>;
 }

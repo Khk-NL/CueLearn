@@ -1,4 +1,6 @@
-import { ArrowRight, ArrowUpRight, BookOpen, Captions, ChevronDown, Clock, FileVideo, Film, FolderOpen, GraduationCap, Play } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, BookOpen, Captions, Clock, FileVideo, Film, FolderOpen, GraduationCap, Play } from 'lucide-react';
+import './home.css';
 import { mediaTime } from './files';
 import type { Lesson } from '../api';
 import type { BrowserMedia } from './files';
@@ -16,73 +18,61 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
   onExample: (seconds?: number | Lesson) => void;
   onOpen: (media: BrowserMedia) => void;
 }) {
-  const openingCue = lesson.cues[0];
-  return <div className="library-home">
-    <div className="deck-marquee" aria-hidden="true"><span>ORAL PRACTICE <b>✦</b> SPEAK WITH CONTEXT <b>✦</b> READ THE SCENE <b>✦</b></span><span>ORAL PRACTICE <b>✦</b> SPEAK WITH CONTEXT <b>✦</b> READ THE SCENE <b>✦</b></span></div>
-    <section className="library-hero" aria-labelledby="library-title">
-      <div className="library-intro">
-        <p className="library-kicker"><span>01 / FIELD KIT</span><GraduationCap size={19} /> 原声精听与词汇复习</p>
-        <div className="mission-code" aria-hidden="true">领航于语境<br /><span>CL / 001</span></div>
-        <h1 id="library-title">在视频里学英语</h1>
-        <p>不只背下词义。在真实的表达里，把每一个词<span>听清、记住、用出来。</span></p>
-        <div className="library-stats"><div><b>03</b><span>听 / 忆 / 测<br />一步步掌握</span></div><div><b>01</b><span>一句原声<br />一条语感线索</span></div><div><b>∞</b><span>你自己的素材<br />都可以成为语料</span></div></div>
-        <div className="library-actions">
-          <button type="button" className="media-command guide-start" onClick={onFiles}><FileVideo size={18} /> 打开视频或音频</button>
-          <button type="button" className="media-command guide-import" onClick={onReview}><BookOpen size={18} /> 到期复习</button>
-          <button type="button" className="media-command guide-course" onClick={onStart}>{startLabel} <ArrowRight size={16} /></button>
+  const samples = lesson.samples?.length ? lesson.samples : [lesson];
+  const [index, setIndex] = useState(() => Math.max(0, samples.findIndex(item => item.id === lesson.id)));
+  const current = index % samples.length;
+  const featured = samples[current];
+  return <div className="cl-hub">
+    <header className="cl-strip">
+      <span><AudioLines size={20}/> 原声推荐</span>
+      <span>FEATURED / {String(current + 1).padStart(2, '0')}</span>
+    </header>
+    <section className="cl-feature" aria-labelledby="library-title">
+      <div className="cl-lead">
+        <h1 id="library-title">在视频里<br/><mark>学英语</mark></h1>
+        <p>打开一段视频，自动生成字幕。<br/>点选原句重听，跟着画面练习。</p>
+        <div className="cl-import">
+          <button type="button" className="guide-start" onClick={onFiles}><FileVideo size={19}/>打开视频或音频<ArrowUpRight size={18}/></button>
+          <button type="button" onClick={onFolder} title="打开媒体文件夹" aria-label="打开媒体文件夹"><FolderOpen size={21}/></button>
         </div>
-        <div className="hero-footnote"><span>本地媒体工作台</span> / 私有离线播放 <i /><span>进度跟随账号</span></div>
+        <div className="cl-links">
+          <button type="button" className="guide-course" onClick={onStart}><GraduationCap size={18}/>{startLabel}</button>
+          <button type="button" className="guide-import" onClick={onReview}><BookOpen size={17}/>到期复习</button>
+        </div>
       </div>
-      <figure className="library-cover">
-        <div className="orbit-stage" aria-hidden="true">
-          <span className="orbit-label orbit-top">VOL. 01 / LISTEN CLOSELY</span>
-          <div className="orbit-backdrop"><span>EN</span></div>
-          <div className="orbit-cross" />
-          <div className="orbit-rings"><i /><i /><i /><b><Captions size={30} /></b></div>
-          <div className="orbit-delta"><ArrowRight size={42} /></div>
-          <span className="orbit-word">Context<span>.</span></span>
-          <span className="orbit-label orbit-bottom">SOUND → MEANING → MEMORY</span>
-        </div>
-        <div className="cover-meta"><span>语料已就绪</span><span>VIDEO / AUDIO / TEXT</span></div>
-        <figcaption><Captions size={20} /><span>{lesson.samples?.length ? '打开下方任一样例，播放原声、点字幕定位并核对全文。' : openingCue?.text}</span></figcaption>
-      </figure>
-    </section>
-    {lesson.samples?.length ? <section className="library-section library-samples" aria-labelledby="sample-archive-title">
-      <div className="section-heading"><div><span>EXPLORE  /  按需加载</span><h2 id="sample-archive-title">原声切片 <small>{String(lesson.samples.length).padStart(2, '0')} 则</small></h2></div><p>选择感兴趣的题材，进入以原声为起点的语境训练。点击播放，视频按需解压。</p></div>
-      <div className="sample-catalog">{lesson.samples.map((sample, index) => <article className="sample-card" key={sample.id}>
-        <button className="sample-thumb" type="button" onClick={() => onExample(sample)} aria-label={'播放 ' + sample.title}>
-          {sample.poster ? <img src={sample.poster} alt="" /> : <Film size={36} />}
-          <span className="sample-index">FILE / {String(index + 1).padStart(2, '0')}</span>
-          <span className="sample-angle" aria-hidden="true">✦</span>
-          <span className="sample-play"><Play size={22} fill="currentColor" /></span>
+      <div className="cl-showcase">
+        <button type="button" className="cl-frame" onClick={() => onExample(featured)} aria-label={'观看推荐视频 ' + featured.title}>
+          {featured.poster ? <img key={featured.id} src={featured.poster} alt=""/> : <Film size={58}/>}
+          <span className="cl-play"><Play size={24} fill="currentColor"/></span>
+          <span className="cl-caption" aria-live="polite"><small><Captions size={17}/> {featured.cues.length} 句字幕</small>{featured.title}</span>
         </button>
-        <div className="sample-copy"><span className="sample-overline">TOPIC {String(index + 1).padStart(2, '0')} · 真实语境</span><h3>{sample.title}</h3><p>{sample.hint}</p><small>字幕 {sample.cues.length} 句 / 聚焦词 <strong>{sample.word}</strong></small></div>
-        <div className="sample-cue-preview"><span>原句摘录</span>{sample.cues.slice(0, 2).map(cue => <p lang="en" key={cue.id}>{cue.text}</p>)}</div>
-        <div className="sample-card-foot"><span>聚焦词 <b>{sample.word}</b></span><button type="button" onClick={() => onExample(sample)}>播放原声 <ArrowUpRight size={18} /></button></div>
-      </article>)}</div>
-    </section> : null}
-    {library.length > 0 && <section className="library-section" aria-labelledby="library-history">
-      <div className="section-heading"><div><span>RECENT SESSIONS</span><h2 id="library-history"><Clock size={19} /> 最近观看</h2></div></div>
-      <div className="library-cards">
-        {library.map(item => <button type="button" className="library-card" key={item.id} onClick={() => onOpen(item)}>
-          <div>{item.poster ? <img src={item.poster} alt="" loading="lazy" /> : <Film size={29} />}</div>
-          <strong title={item.title}>{item.title}</strong>
-          <span>{positions[item.id] ? '继续观看 ' + mediaTime(positions[item.id]) : '立即播放'}</span>
-        </button>)}
+        {samples.length > 1 && <div className="cl-slider">
+          <button type="button" aria-label="上一个推荐视频" onClick={() => setIndex((current + samples.length - 1) % samples.length)}><ArrowLeft size={19}/></button>
+          <div aria-hidden="true">{samples.map((item, i) => <i key={item.id} className={current === i ? 'selected' : ''}/>)}</div>
+          <button type="button" aria-label="下一个推荐视频" onClick={() => setIndex((current + 1) % samples.length)}><ArrowRight size={19}/></button>
+        </div>}
       </div>
+    </section>
+    <p className="cl-disclosure">支持 MP4、WebM、MOV、MKV 和 M4A 等格式。视频在本机播放，自动字幕会将音频片段发送至语音识别服务。</p>
+    {lesson.samples?.length ? <section aria-labelledby="sample-archive-title">
+      <h2 className="cl-strip" id="sample-archive-title"><span><Film size={20}/> 原声切片</span><span>VIDEO INDEX / {String(samples.length).padStart(2, '0')}</span></h2>
+      {samples.map((sample, i) => <button type="button" key={sample.id} className="cl-row" onClick={() => onExample(sample)} aria-label={'播放 ' + sample.title}>
+        <span>{String(i + 1).padStart(2, '0')}</span>
+        {sample.poster ? <img src={sample.poster} alt=""/> : <Film size={27}/>}
+        <span><strong>{sample.title}</strong><small>{sample.hint}</small></span>
+        <span lang="en">{sample.word}</span>
+        <ArrowUpRight size={22}/>
+      </button>)}
+    </section> : null}
+    {library.length > 0 && <section aria-labelledby="library-history">
+      <h2 className="cl-strip" id="library-history"><span><Clock size={19}/> 最近观看</span><span>RECENT</span></h2>
+      {library.map((item, i) => <button type="button" className="cl-row" key={item.id} onClick={() => onOpen(item)}>
+        <span>{String(i + 1).padStart(2, '0')}</span>
+        {item.poster ? <img src={item.poster} alt="" loading="lazy"/> : <Film size={29}/>}
+        <span><strong title={item.title}>{item.title}</strong><small>{positions[item.id] ? '继续观看 ' + mediaTime(positions[item.id]) : '立即播放'}</small></span>
+        <span/>
+        <Play size={19}/>
+      </button>)}
     </section>}
-    <div className="library-options">
-      <details className="library-option">
-        <summary><span><FolderOpen size={20} /> 打开媒体文件夹</span><ChevronDown size={16} /></summary>
-        <div className="library-option-content">
-          <p>支持 MP4、WebM、MOV、MKV 和 M4A 等格式。视频在浏览器内播放，音轨片段发给语音识别服务，字幕会自动添加。</p>
-          <button type="button" className="media-command" onClick={onFolder}><FolderOpen size={16} /> 打开文件夹</button>
-        </div>
-        {!lesson.samples?.length && <details className="library-option library-option-detail">
-          <summary><span><Captions size={20} /> 示例素材与字幕</span><ChevronDown size={16} /></summary>
-          <div className="library-preview"><button type="button" className="media-command" onClick={() => onExample()}><Play size={14} /> 播放示例并打开字幕</button></div>
-        </details>}
-      </details>
-    </div>
   </div>;
 }

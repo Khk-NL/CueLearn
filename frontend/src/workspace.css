@@ -1,0 +1,162 @@
+:root {
+  color-scheme: light;
+  --ink: #181a1c;
+  --muted: #555960;
+  --line: #d2d3d1;
+  --paper: white;
+  --accent: var(--ink);
+  --focus: #806400;
+  --action: #ffe100;
+  --action-hover: #ffed64;
+  --soft: #efefeb;
+  --highlight: #fff5ac;
+  background: #f5f5f2;
+  scrollbar-color: #919290 #eee;
+}
+::selection { background: var(--action); color: var(--ink); }
+:is(.media-shell, .course-shell) :focus-visible { outline-color: var(--focus); }
+.media-shell {
+  --media-surface: #f5f5f2;
+  --media-ink: var(--ink);
+  --media-muted: var(--muted);
+  --media-line: var(--line);
+}
+.media-nav, .topbar {
+  box-sizing: border-box;
+  background: #fff;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.media-nav .media-brand strong { color: var(--ink); }
+.media-nav .media-brand small, .nav-section-label, .media-nav-edition { color: var(--muted); }
+.media-brand span, .course-kicker span, .topbar nav button[aria-current], .nav-deck-card button {
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+}
+.media-nav nav :is(button, summary), .media-nav-foot button, .media-nav a {
+  border-radius: 0;
+  font-weight: 600;
+}
+.media-nav nav :is(button, summary):hover, .media-nav-foot button:hover, .media-nav a:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.media-nav nav button[aria-current] {
+  background: var(--action);
+  color: var(--ink);
+  box-shadow: inset 4px 0 var(--ink);
+  font-weight: 800;
+}
+.nav-deck-card {
+  background: var(--ink);
+  border: 0;
+  border-top: 4px solid var(--action);
+  color: white;
+}
+.nav-deck-card > span { color: #c2c3c4; }
+
+.nav-deck-card::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 auto;
+  width: 36px;
+  height: 18px;
+  background: repeating-linear-gradient(-60deg, transparent 0 5px, #ffffff45 5px 8px);
+}
+@media (min-width: 801px) {
+  .media-nav nav > button[aria-current]::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-left: auto;
+    background: currentColor;
+    transform: rotate(45deg);
+  }
+}
+@media (max-width: 540px) {
+  .media-nav .media-brand strong { font-size: 1.1rem; }
+  .media-nav .media-brand small { display: none; }
+  .media-nav .media-brand span { width: 31px; height: 31px; }
+}
+.browser-player-bar h1, .media-tool h1, .saved-learning h1 { color: var(--ink); }
+.media-content :is(.browser-stage:not(:fullscreen), .browser-transcript, .saved-learning li, .notebook-card,
+  .media-tool-card, .subtitle-editor-list li, .listen-panel, select, option),
+.media-shell :where(.browser-player, .media-tool, .saved-learning, .notebook) .media-command {
+  border-color: var(--line);
+  border-radius: 0;
+  background: white;
+  color: var(--ink);
+}
+.media-shell .media-command:not(:disabled):hover, .media-icon:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--soft);
+}
+.browser-track-status, .browser-stage:fullscreen .media-icon { background: var(--ink); color: white; }
+.browser-subtitle-tools, .browser-current-cue { border-color: var(--line); }
+.browser-subtitle-bar { border-top: 4px solid var(--action); }
+.browser-cue, .media-nav nav > details { border-radius: 0; }
+.saved-filters .media-command[aria-pressed="true"] { background: var(--highlight); box-shadow: inset 0 -3px var(--ink); }
+.browser-cue time { font-family: var(--type-mono); color: var(--muted); }
+.browser-cue[aria-current="true"] { box-shadow: inset 3px 0 var(--ink); }
+.browser-screen-play, .browser-screen-play:hover {
+  border: 0;
+  background: var(--action);
+  color: var(--ink);
+  border-radius: 0;
+  clip-path: polygon(0 0,100% 0,100% 75%,75% 100%,0 100%);
+}
+.listen-entry, .media-ai-explanation, .media-corrections { background: var(--soft); color: var(--ink); }
+.listen-panel p, .listen-panel small { color: var(--muted); }
+.media-shell .listen-primary.media-command, .listen-panel button[aria-pressed="true"].media-command {
+  color: var(--ink);
+  background: var(--action);
+  border-color: var(--ink);
+}
+.media-shell .listen-primary.media-command:hover, .listen-panel button[aria-pressed="true"].media-command:hover { background: var(--action-hover); }
+.course-shell { background: #f5f5f2; color: var(--ink); }
+.course-shell::before {
+  background: repeating-linear-gradient(90deg, #181a1c09 0 1px, transparent 1px 84px);
+  mask-image: linear-gradient(black, transparent);
+}
+.course-back, .logout, .topbar nav button, .task-heading, .deck-total b, .report, .course-shell > .loading,
+.course-shell :is(.panel-title, h2, .practice-rubric b, .score, .goals strong, .secondary, .text-button, .ratings button, em) {
+  color: var(--ink);
+}
+.course-back, .deck-total, .course-step-number, .ratings button, .secondary { border-color: var(--line); }
+.course-kicker, .task-brief p, .deck-total, .sample-choice, .course-steps small, .course-step-number,
+.course-shell :is(time, .hint, .saved-line, .vocab p, .score small) { color: var(--muted); }
+.course-back:hover, .logout:hover, .topbar nav button:not([aria-current]):hover { background: var(--ink); color: white; }
+.course-steps, .panel, .report .panel, .sample-choice select, .option {
+  background: white;
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: 0;
+}
+.course-steps button:disabled { opacity: 1; background: #f1f1ed; color: #626468; }
+.course-steps button[aria-current], .next { background: var(--action); color: var(--ink); }
+.course-steps button[aria-current]::before { background: var(--ink); }
+.course-steps button[aria-current] .course-step-number { background: var(--ink); border-color: var(--ink); }
+.course-practice > .panel { border-top-color: var(--ink); }
+.vocab strong, .meaning, .hint, .quiz blockquote { border-left-color: var(--action); color: var(--ink); }
+.hint, .toggle, .cue:hover { background: var(--soft); }
+.option:hover, .option:has(:checked), .toggle button[aria-pressed="true"] {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--highlight);
+}
+.course-shell input[type="radio"], .media-shell input[type="range"] { accent-color: var(--ink); }
+.browser-stage:fullscreen input[type="range"] { accent-color: var(--action); }
+.primary { box-shadow: 0 3px 0 var(--ink); }
+@keyframes workspace-reveal {
+  from { transform: translateY(7px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .browser-player-grid, .media-nav-menu[open] .media-nav-group, .listen-panel, .media-tool, .saved-learning,
+  .course-practice > .panel, .feedback { animation: workspace-reveal .25s ease-out; }
+  .media-nav :is(button, summary, svg), .browser-cue, .course-steps button, .option, .browser-screen-play {
+    transition: background-color .18s, color .18s, transform .18s, box-shadow .18s;
+  }
+  .media-nav button:hover svg { transform: translateX(3px); }
+  .browser-screen-play:hover { transform: translate(-50%, -50%) scale(1.07); }
+  .course-steps button:not([aria-current]):hover { box-shadow: inset 0 -4px var(--action); }
+}
