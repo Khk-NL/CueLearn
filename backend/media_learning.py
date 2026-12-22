@@ -56,8 +56,21 @@ def media_router(storage: WebStorage, session, dictionary: Path) -> APIRouter:
     def lookup(word: Annotated[Word, Query()], _owner: str = Depends(session)) -> dict:
         """查询仓库随附的只读 ECDICT 词条。"""
         try:
+            typing = word.replace("’", "'").replace("‘", "'")
+            candidates = [word, typing]
+            if "/" not in typing:
+                from backend.samples import lemma as lemmatize
+                match = lemmatize(typing)
+                candidates.append(match.strip() if not match.strip().endswith(" n't") else match.strip()[:-4] + "n't")
+                if len(typing) > 2 and typing[-2] == "'" and typing[-1] in "sdmrt":
+                    candidates.append(typing[:-2] + {"r": "re", "t": "not"}.get(typing[-1], typing[-1]))
             with closing(sqlite3.connect(dictionary.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
-                row = db.execute("SELECT word, phonetic, translation FROM entries WHERE word_key = ?", (word,)).fetchone()
+                results = []
+                for candidate in dict.fromkeys(candidates):
+                    result = db.execute("SELECT word, phonetic, translation FROM entries WHERE word_key = ?", (candidate,)).fetchone()
+                    if result is not None:
+                        results.append(result)
+                row = next((item for item in results if item[0] == word), results[0] if results else None)
         except sqlite3.Error as exc:
             raise HTTPException(503, "内置词典暂不可用。") from exc
         if row is None:

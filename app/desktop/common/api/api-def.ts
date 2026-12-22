@@ -473,7 +473,9 @@ interface LearningDef {
     'learning/playback': { params: { mediaKey: string; startSeconds: number }; return: { videoId: string; startSeconds: number } };
     'learning/notebook/answer': { params: { notebookId: string; question: string }; return: NotebookAnswer };
     'learning/notebook/summary': { params: { notebookId: string }; return: NotebookAnswer };
+    'learning/notebook/for-video': { params: { videoId: string }; return: { notebookId: string; sourceId: string } | null };
     'learning/notebook/quiz/create': { params: { notebookId: string }; return: LearningQuiz };
+    'learning/notebook/study': { params: { notebookId: string; videoId: string }; return: LearningNotebook };
     'learning/notebook/quiz/submit': { params: { quizId: string; answers: number[] }; return: void };
     'learning/notebook/quizzes': { params: { notebookId: string }; return: LearningQuiz[] };
     'learning/notebook/note/add': { params: { notebookId: string; content: string }; return: void };

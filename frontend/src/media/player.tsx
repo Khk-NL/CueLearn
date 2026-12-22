@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Headphones, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
-import { activeSubtitle, mediaTime, readSubtitles } from './files';
+import { activeSubtitle, mediaTime, parseVtt, readSubtitles } from './files';
 import type { BrowserMedia, CaptionCorrection } from './files';
 import { LearningCue } from './learning';
 import { playbackSpeeds } from './tools';
@@ -42,8 +42,9 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   const tracks = media.subtitles;
   const [track, setTrack] = useState<File | 'ai' | undefined>(media.generatedCues ? 'ai' : media.subtitles[0]);
   const [fileLines, setFileLines] = useState<SrtLine[]>([]);
+  const [sampleLines, setSampleLines] = useState(media.sampleCues ?? []);
   const [showAI, setShowAI] = useState(false);
-  const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : media.sampleCues) ?? [];
+  const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : sampleLines);
   const [clip, setClip] = useState<ListeningClip>();
   const [loop, setLoop] = useState<SrtLine>();
   const [error, setError] = useState('');
@@ -59,6 +60,25 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   }, [media.file, preview]);
 
   useEffect(() => () => repair.current?.abort(), []);
+
+  useEffect(() => {
+    if (!media.sampleCaptions) { setSampleLines(media.sampleCues ?? []); return; }
+    let cancelled = false;
+    const controller = new AbortController();
+    void fetch(media.sampleCaptions, { signal: controller.signal }).then(response => {
+      if (!response.ok) throw new Error('字幕加载失败。');
+      return response.text();
+    }).then(text => {
+      if (cancelled) return;
+      const parsed = parseVtt(text);
+      if (!parsed.length) throw new Error('示例字幕没有可用台词。');
+      setSampleLines(parsed);
+    }).catch(cause => {
+      if (!cancelled && !controller.signal.aborted)
+        setError(cause instanceof Error ? cause.message : '字幕加载失败。');
+    });
+    return () => { cancelled = true; controller.abort(); };
+  }, [media.id, media.sampleCaptions, media.sampleCues]);
 
   useEffect(() => {
     if (!track || track === 'ai') return;
@@ -305,7 +325,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             {tracks.map((file, index) => <option key={index} value={index}>{file.name}</option>)}
             {media.generatedCues && <option value="ai">AI 生成字幕</option>}
           </select>}
-          <select aria-label="显示字幕语言" value={captionMode} onChange={event => setCaptionMode(event.target.value as PlayerPreferences['captions'])}>
+          <select aria-label="显示字幕语言" value={captionMode === 'zh' && !lines.some(line => line.contentZh) ? 'en' : captionMode} onChange={event => setCaptionMode(event.target.value as PlayerPreferences['captions'])}>
             <option value="both">双语字幕</option><option value="en">仅英文</option><option value="zh">仅中文</option><option value="off">关闭画面字幕</option>
           </select>
           <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> 跟随播放</label>

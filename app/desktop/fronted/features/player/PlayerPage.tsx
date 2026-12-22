@@ -392,6 +392,9 @@ const PlayerWithControlsPage = () => {
                     error: error instanceof Error ? error.message : String(error),
                     videoId: video.id,
                 });
+                if (!cancelled && useFile.getState().videoPath === videoPath) {
+                    useFile.getState().reloadSubtitles();
+                }
             }
         };
         loadSubtitleAfterVideoReady().then();

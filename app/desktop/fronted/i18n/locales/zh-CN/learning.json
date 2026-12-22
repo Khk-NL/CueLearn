@@ -66,5 +66,7 @@
   "citationTime": "{{title}} · {{seconds}} 秒",
   "citationLine": "{{title}} · {{seconds}} 秒：{{sentence}}",
   "syncFavoriteFailed": "本地已收藏，学习账号同步失败：{{error}}",
-  "syncUnfavoriteFailed": "本地已取消收藏，学习账号同步失败：{{error}}"
+  "syncUnfavoriteFailed": "本地已取消收藏，学习账号同步失败：{{error}}",
+  "startPractice": "用当前视频出题",
+  "practiceHint": "已有测验会直接打开；首次出题需要配置学习模型，你的字幕会发送给该模型。"
 }

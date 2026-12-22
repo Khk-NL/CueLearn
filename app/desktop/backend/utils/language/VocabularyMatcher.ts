@@ -100,7 +100,7 @@ export class WinkVocabularyMatcher<TPayload> implements VocabularyMatcher<TPaylo
  * @returns 还原后的原形（小写）。
  */
 export function lemmatizeWord(text: string): string {
-    const cleaned = text?.trim() ?? '';
+    const cleaned = (text?.trim() ?? '').replace(/[’‘]/g, "'");
     if (!cleaned) {
         return '';
     }
@@ -111,7 +111,11 @@ export function lemmatizeWord(text: string): string {
 
     const parts = types
         .map((type, index) => (type === 'word' ? (lemmas[index] ?? '').toLowerCase() : ''))
-        .filter((part) => part.length > 0);
+        .filter((part) => /^[a-z]+$/.test(part));
+    if (!/(?:^|\s)(?:[a-z]+'s?|['’‘]s?)(?:$|\s)/i.test(cleaned)) return parts.join(' ');
+    const possessive = types[0] === 'word' && types[1] === 'punctuation'
+        && types.filter((type) => type === 'word').length === 1
+        && /^[A-Za-z]+['’‘]s?\b/i.test(cleaned);
 
-    return parts.length > 0 ? parts.join(' ') : cleaned.toLowerCase();
+    return parts.length > 0 ? (possessive ? parts[0] : parts.join(' ')) : cleaned.toLowerCase();
 }

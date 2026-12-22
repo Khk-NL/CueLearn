@@ -67,9 +67,8 @@ const LINE_BASE_COST = 1;
 /**
  * 英文字幕分段器，将模型子词时间轴转换为播放器使用的字幕行。
  *
- * 切分采用动态规划求全局最优：断点代价按信号强度计（句末标点/自然停顿免费、
- * 逗号次之、无信号硬切最贵），行代价综合阅读速度、行长、行时长与跨停顿合并，
- * 避免贪心逐词判定产生孤行与失衡切分。
+ * 先识别完整句子，再将过长的句子按词组/从句停顿拆开；字幕显示边界不会切断
+ * 感叹、缩写或正在延续的句子。自然断句无需依赖字幕是否正好落在时间窗里。
  */
 export default class EnglishSubtitleSegmenter {
     /**
@@ -249,12 +248,15 @@ export default class EnglishSubtitleSegmenter {
      * @returns 断点代价。
      */
     private breakCost(words: TimedWord[], wordIndex: number): number {
-        if (wordIndex === 0) return 0;
+        if (wordIndex === 0) return BREAK_HARD_CUT_COST;
         const previous = words[wordIndex - 1];
         const next = words[wordIndex];
-        if (/[.!?]$/.test(previous.word) && /^[A-Z]/.test(next.word)) return 0;
+        const stops = /^[^.!?]*[.!?][)\]}"'”’]*$/.test(previous.word);
+        const completeAbbreviation = stops && /(?:^|[.])[A-Za-z]\.$/.test(previous.word)
+            && /^[A-Z][a-z]/.test(next.word);
+        if (stops && !completeAbbreviation && /^[A-Z0-9"'“‘]/.test(next.word)) return 0;
         const gap = next.start - previous.end;
-        if (gap >= PAUSE_BREAK_SECONDS) return 0;
+        if (gap >= PAUSE_BREAK_SECONDS) return BREAK_AFTER_MEDIUM_PAUSE_COST;
         if (/[,;:]$/.test(previous.word)) return BREAK_AFTER_MEDIUM_PUNCT_COST;
         if (gap >= MEDIUM_PAUSE_SECONDS) return BREAK_AFTER_MEDIUM_PAUSE_COST;
         return BREAK_HARD_CUT_COST;
@@ -295,7 +297,22 @@ export default class EnglishSubtitleSegmenter {
         for (let position = 0; position < starts.length; position++) {
             const from = starts[position];
             const to = position + 1 < starts.length ? starts[position + 1] : total;
-            const text = words.slice(from, to).map((word) => word.word).join(' ').replace(/\s+([,.;:!?]+)/g, '$1').trim();
+            const sentences: string[] = [];
+            let sentence = '';
+            for (let offset = from; offset < to; offset++) {
+                const word = words[offset].word;
+                sentence = sentence ? `${sentence} ${word}` : word;
+                const next = offset + 1 < to ? `${sentence} ${words[offset + 1].word}` : '';
+                const reply = /^(?:Okay|OK|All right|Right|Sure|Well|Yes|No|Alright)[,.!?]/i.test(next);
+                const brief = sentences.length === 0 && /^[^.!?]*[!?][)\]}"'”’]*$/.test(word)
+                    && next.trim().split(/\s+/).length <= 5;
+                if (this.isSentenceEnd(words, offset) && !reply && !brief && next.length <= MAX_LINE_CHARS) {
+                    sentences.push(sentence);
+                    sentence = '';
+                }
+            }
+            if (sentence) sentences.push(sentence);
+            const text = sentences.map((part) => part.replace(/\s+([,.;:!?]+)/g, '$1')).join('\n').trim();
             if (!text) continue;
             const start = words[from].start;
             const nextStart = to < total ? words[to].start : Number.POSITIVE_INFINITY;
@@ -307,5 +324,14 @@ export default class EnglishSubtitleSegmenter {
             segments.push({ start, end, text });
         }
         return segments.filter((segment) => Number.isFinite(segment.start) && Number.isFinite(segment.end) && segment.end > segment.start);
+    }
+
+    /**
+     * 判断此词是否结束一个完整句子；没有标点的停顿不算句号。
+     * @param words 单词时间轴。
+     * @param index 当前词的下标。
+     */
+    private isSentenceEnd(words: TimedWord[], index: number): boolean {
+        return index + 1 === words.length || this.breakCost(words, index + 1) === 0;
     }
 }

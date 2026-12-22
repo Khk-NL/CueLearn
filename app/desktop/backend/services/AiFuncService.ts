@@ -1,6 +1,6 @@
 import LocalTtsService from '@/backend/services/LocalTtsService';
 import DpTaskService from '@/backend/services/DpTaskService';
-import { TranscriptionService } from '@/backend/services/TranscriptionService';
+import { LocalTranscriptionServiceImpl, TranscriptionService } from '@/backend/services/TranscriptionService';
 import TYPES from '@/backend/ioc/types';
 import { getMainLogger } from '@/backend/infrastructure/logger';
 import UrlUtil from '@/common/utils/UrlUtil';
@@ -131,19 +131,22 @@ export class AiFuncServiceImpl implements AiFuncService {
         await this.storageDirectoryProvider.ensurePathAccessPermissionIfExists(filePath);
         await this.localTranscriptionService.enqueue(filePath);
 
-        // 引擎按设置路由：whisper.cpp 走 GGUF 模型，sherpa-onnx 走 INT8 模型，各自独立下载。
-        const engine = this.transcriptionEngineSelector.currentEngine();
-        const modelStatus = engine === 'whisper-cpp'
-            ? await this.whisperCppModelService.getStatus()
-            : await this.parakeetModelService.getStatus();
-        if (!modelStatus.ready) {
-            this.logger.warn('Transcription model not downloaded', { engine, modelPath: modelStatus?.modelPath });
-            const result: TranscriptTaskResult = {
-                error: '字幕模型尚未下载',
-                message: '请先到“设置中心 > 服务凭据”中下载字幕模型',
-            };
-            await this.localTranscriptionService.updateTask(filePath, TranscriptTaskState.FAILED, result);
-            return 'model_missing';
+        if (!(this.localTranscriptionService instanceof LocalTranscriptionServiceImpl
+            && await this.localTranscriptionService.hasReusableSubtitle(filePath))) {
+            // 引擎按设置路由：whisper.cpp 走 GGUF 模型，sherpa-onnx 走 INT8 模型，各自独立下载。
+            const engine = this.transcriptionEngineSelector.currentEngine();
+            const modelStatus = engine === 'whisper-cpp'
+                ? await this.whisperCppModelService.getStatus()
+                : await this.parakeetModelService.getStatus();
+            if (!modelStatus.ready) {
+                this.logger.warn('Transcription model not downloaded', { engine, modelPath: modelStatus?.modelPath });
+                const result: TranscriptTaskResult = {
+                    error: '字幕模型尚未下载',
+                    message: '请先到“设置中心 > 服务凭据”中下载字幕模型',
+                };
+                await this.localTranscriptionService.updateTask(filePath, TranscriptTaskState.FAILED, result);
+                return 'model_missing';
+            }
         }
 
         this.localTranscriptionService.transcribe(filePath, currentPosition).catch((error) => {

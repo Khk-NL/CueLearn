@@ -66,5 +66,7 @@
   "citationTime": "{{title}} · {{seconds}} seconds",
   "citationLine": "{{title}} · {{seconds}} seconds: {{sentence}}",
   "syncFavoriteFailed": "Saved locally, but account sync failed: {{error}}",
-  "syncUnfavoriteFailed": "Removed locally, but account sync failed: {{error}}"
+  "syncUnfavoriteFailed": "Removed locally, but account sync failed: {{error}}",
+  "startPractice": "Create questions from this video",
+  "practiceHint": "Existing quizzes open immediately. Creating the first quiz requires a learning model and sends the selected subtitles to it."
 }

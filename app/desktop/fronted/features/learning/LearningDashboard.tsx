@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { MAX_NOTEBOOK_SOURCES, type LearningAccount, LearningNotebook, LearningNote, LearningQuiz, LearningStats, LearningWord, NotebookCitation } from '@/common/contracts/learning';
@@ -16,6 +16,10 @@ function message(error: unknown): string { return error instanceof Error ? error
 /** 课程学习主界面：账号、复习和有出处的笔记本。 */
 export default function LearningDashboard() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const studyVideoId = typeof (location.state as { studyVideoId?: unknown } | null)?.studyVideoId === 'string'
+        ? (location.state as { studyVideoId: string }).studyVideoId : '';
+    const studyRequest = useRef({ studyVideoId, matched: false, started: false });
     const { t } = useTranslation('learning');
     const [url, setUrl] = useState('');
     const [courseUrl, setCourseUrl] = useState('');
@@ -25,7 +29,7 @@ export default function LearningDashboard() {
     const [password, setPassword] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [tab, setTab] = useState<'review' | 'notebook'>('review');
+    const [tab, setTab] = useState<'review' | 'notebook'>(studyVideoId ? 'notebook' : 'review');
     const [words, setWords] = useState<LearningWord[]>([]);
     const [stats, setStats] = useState<LearningStats | null>(null);
     const [books, setBooks] = useState<LearningNotebook[]>([]);
@@ -33,6 +37,7 @@ export default function LearningDashboard() {
     const [title, setTitle] = useState('');
     const [history, setHistory] = useState<WatchHistoryVO[]>([]);
     const [selectedVideo, setSelectedVideo] = useState('');
+    const [loadingStudy, setLoadingStudy] = useState(false);
     const [question, setQuestion] = useState('');
     const [note, setNote] = useState('');
     const [notes, setNotes] = useState<LearningNote[]>([]);
@@ -48,7 +53,7 @@ export default function LearningDashboard() {
 
     /** 刷新当前账号的学习数据，退出时清空前一个账号的内容。 */
     const refresh = useCallback(async (active: LearningAccount | null) => {
-        if (!active) { setWords([]); setStats(null); setBooks([]); setSelectedBook(''); setNotes([]); setQuizzes([]); return; }
+        if (!active) { setWords([]); setStats(null); setBooks([]); setSelectedBook(''); setNotes([]); setQuizzes([]); studyRequest.current = { studyVideoId, matched: false, started: false }; return; }
         const [overview, nextBooks, roots] = await Promise.all([
             learningApi.overview(), learningApi.notebooks(), fileBrowserApi.listWatchHistory(),
         ]);
@@ -57,21 +62,39 @@ export default function LearningDashboard() {
         const videos = [...roots, ...nested.flat()];
         setWords(overview.words); setStats(overview.stats); setBooks(nextBooks);
         setNow(Date.now());
-        setHistory(videos.filter((video) => !video.isFolder && !!video.srtFile));
-        setSelectedBook((current) => nextBooks.some((book) => book.id === current) ? current : nextBooks[0]?.id ?? '');
-    }, []);
+        const selectedVideos = videos.filter((video) => !video.isFolder && !!video.srtFile);
+        setHistory(selectedVideos);
+        if (studyVideoId) {
+            const matching = nextBooks.find((item) => item.sources.some((source) => source.mediaTitle === selectedVideos.find((video) => video.id === studyVideoId)?.displayFileName));
+            setSelectedBook(matching?.id ?? nextBooks[0]?.id ?? '');
+            return;
+        }
+        setSelectedBook((current) => nextBooks.some((book) => book.id === current) ? current
+            : nextBooks[0]?.id ?? '');
+    }, [studyVideoId]);
 
     /** 加载登录态及本机服务地址。 */
     useEffect(() => {
         let active = true;
+        if (studyVideoId) setLoadingStudy(true);
         learningApi.session().then(async (session) => {
             if (!active) return;
             setUrl(session.url); setAccount(session.account);
             setCourseUrl(session.courseUrl); setSavedCourseUrl(session.courseUrl);
             await refresh(session.account);
-        }).catch((cause) => { if (active) setError(message(cause)); });
+            if (session.account && studyVideoId) {
+                const request = studyRequest.current;
+                if (request.started || !active) return;
+                const match = await learningApi.studyForVideo(studyVideoId).catch(() => null);
+                if (!active || request.studyVideoId !== studyVideoId) return;
+                if (match?.notebookId) {
+                    request.matched = true;
+                    setTab('notebook'); setSelectedBook(match.notebookId);
+                }
+            }
+        }).catch((cause) => { if (active) setError(message(cause)); }).finally(() => { if (active) setLoadingStudy(false); });
         return () => { active = false; };
-    }, [refresh]);
+    }, [refresh, studyVideoId]);
 
     /** 选中笔记本时读取其保存的内容。 */
     useEffect(() => {
@@ -88,12 +111,24 @@ export default function LearningDashboard() {
         setBusy(true); setError('');
         try { await action(); } catch (cause) {
             setError(message(cause));
+            studyRequest.current.started = false;
             try {
                 const session = await learningApi.session();
                 if (account && !session.account) { setAccount(null); await refresh(null); }
             } catch { /* 保留原始操作错误；登录态会在下次刷新时重新读取。 */ }
         }
         finally { setBusy(false); }
+    };
+
+    /** 从视频指定入口出题；只自动发起一次，切换视频或手动操作失败后不重试。 */
+    const startStudy = (notebookId: string) => {
+        const request = studyRequest.current;
+        if (busy || !request.matched || request.started || request.studyVideoId !== studyVideoId || !notebookId) return;
+        request.started = true;
+        void run(async () => {
+            const book = await learningApi.ensureStudyQuiz(notebookId, studyVideoId);
+            setTab('notebook'); setSelectedBook(book.id);
+        });
     };
 
     /** 跳回已登记的视频和字幕时间点。 */
@@ -124,9 +159,14 @@ export default function LearningDashboard() {
     const due = words.filter((word) => new Date(word.dueAt).getTime() <= now)
         .sort((left, right) => left.dueAt.localeCompare(right.dueAt));
     const book = books.find((item) => item.id === selectedBook);
+    /** 从播放器进入时优先提供当前视频的出题入口，无需预先生成测验。 */
+    useEffect(() => {
+        if (tab === 'notebook' && book?.sources.length === 1) startStudy(book.id);
+    }, [account, book?.id, book?.sources.length, tab]);
 
-    return <div className="h-full overflow-y-auto p-6 text-foreground space-y-5">
-        <header><h1 className="text-2xl font-semibold">{t('title')}</h1><p className="text-sm text-muted-foreground">{t('subtitle')}</p></header>
+
+    return <div className="h-full overflow-y-auto p-6 text-foreground space-y-5" aria-busy={loadingStudy || busy}>
+        <header className="flex items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">{t('title')}</h1><p className="text-sm text-muted-foreground">{t('subtitle')}</p></div>{studyVideoId && <button type="button" className="rounded border px-3 py-2 text-sm" onClick={() => navigate(`/player/${studyVideoId}`)}>返回当前视频</button>}</header>
         {error && <div role="alert" className="rounded-lg bg-red-100 p-3 text-sm text-red-800">{error}</div>}
         <section className="rounded-xl border p-4 space-y-3">
             <label className="block text-sm">{t('serverAddress')}<input className="mt-1 w-full rounded border bg-background p-2" value={url} onChange={(event) => setUrl(event.target.value)} disabled={busy} /></label>
@@ -158,10 +198,11 @@ export default function LearningDashboard() {
                         await refresh(account);
                     })} />)}
             </section> : <section className="space-y-4"><div className="flex gap-2"><input className="flex-1 rounded border bg-background p-2" aria-label={t('newNotebook')} placeholder={t('newNotebook')} value={title} onChange={(event) => setTitle(event.target.value)} /><button className="rounded bg-primary px-3 py-2 text-primary-foreground" disabled={busy} onClick={() => void run(async () => { const id = await learningApi.createNotebook(title); setTitle(''); await refresh(account); setSelectedBook(id); })}>{t('create')}</button></div>
-                <select aria-label={t('selectNotebook')} className="w-full rounded border bg-background p-2" value={selectedBook} onChange={(event) => setSelectedBook(event.target.value)}><option value="">{t('selectNotebook')}</option>{books.map((item) => <option value={item.id} key={item.id}>{item.title}</option>)}</select>
+                <select aria-label={t('selectNotebook')} className="w-full rounded border bg-background p-2" disabled={loadingStudy} value={selectedBook} onChange={(event) => { studyRequest.current.started = true; setSelectedBook(event.target.value); }}><option value="">{t('selectNotebook')}</option>{books.map((item) => <option value={item.id} key={item.id}>{item.title}</option>)}</select>
                 {book && <><div className="rounded-xl border p-4 space-y-2"><h2 className="font-semibold">{t('sources', { count: MAX_NOTEBOOK_SOURCES })}</h2>{book.sources.map((source) => <div key={source.id} className="flex items-center justify-between gap-3"><p>{source.mediaTitle} · {source.available ? t('available') : t('missingMedia')}</p><button type="button" className="rounded border px-2 py-1" aria-label={t('removeSource', { title: source.mediaTitle })} disabled={busy} onClick={() => void run(async () => { await learningApi.removeSource({ notebookId: book.id, sourceId: source.id }); await refresh(account); })}>{t('remove')}</button></div>)}<div className="flex gap-2"><select aria-label={t('selectVideo')} className="flex-1 rounded border bg-background p-2" value={selectedVideo} onChange={(event) => setSelectedVideo(event.target.value)}><option value="">{t('selectExistingVideo')}</option>{history.map((video) => <option value={video.id} key={video.id}>{video.displayFileName || video.fileName}</option>)}</select><button className="rounded border px-3 py-2" disabled={busy || !selectedVideo || book.sources.length >= MAX_NOTEBOOK_SOURCES} onClick={() => void run(async () => { await learningApi.addSource({ notebookId: book.id, videoId: selectedVideo }); await refresh(account); })}>{t('addSource')}</button></div></div>
                     <div className="rounded-xl border p-4 space-y-2"><h2 className="font-semibold">{t('studySources')}</h2><div className="flex gap-2"><input className="flex-1 rounded border bg-background p-2" aria-label={t('askSources')} placeholder={t('askSubtitle')} value={question} onChange={(event) => setQuestion(event.target.value)} /><button className="rounded border px-3 py-2" disabled={busy || !question.trim()} onClick={() => void run(async () => { await learningApi.answer(book.id, question); setQuestion(''); setNotes(await learningApi.notes(book.id)); })}>{t('ask')}</button></div><div className="flex gap-2"><button className="rounded border px-3 py-2" disabled={busy} onClick={() => void run(async () => { await learningApi.summary(book.id); setNotes(await learningApi.notes(book.id)); })}>{t('summary')}</button><button className="rounded border px-3 py-2" disabled={busy} onClick={() => void run(async () => { await learningApi.createQuiz(book.id); setQuizzes(await learningApi.quizzes(book.id)); })}>{t('createQuiz')}</button></div></div>
                     <div className="rounded-xl border p-4 space-y-2"><h2 className="font-semibold">{t('myNotes')}</h2><textarea className="w-full rounded border bg-background p-2" aria-label={t('noteContent')} value={note} onChange={(event) => setNote(event.target.value)} /><button className="rounded border px-3 py-2" disabled={busy || !note.trim()} onClick={() => void run(async () => { await learningApi.addNote(book.id, note); setNote(''); setNotes(await learningApi.notes(book.id)); })}>{t('saveNote')}</button>{notes.map((item) => <CitedNote key={item.id} note={item} onCitation={openCitation} />)}</div>
+                    {studyVideoId && book.sources.some((source) => source.mediaTitle === history.find((video) => video.id === studyVideoId)?.displayFileName) && <div className="flex flex-wrap items-center gap-2"><button type="button" className="rounded bg-primary px-3 py-2 text-primary-foreground" disabled={busy} onClick={() => startStudy(book.id)}>{t('startPractice')}</button><span className="text-sm text-muted-foreground">{t('practiceHint')}</span></div>}
                     {quizzes.map((quiz) => <article key={quiz.id} className="rounded-xl border p-4 space-y-3"><h2 className="font-semibold">{t('quiz')} {quiz.answers ? t('quizScore', { correct: quiz.answers.filter((answer, index) => answer === quiz.questions[index].correctIndex).length, total: quiz.questions.length }) : t('quizPending')}</h2>{quiz.questions.map((item, index) => <div key={index}><p>{index + 1}. {item.prompt}</p>{item.options.map((option, optionIndex) => <label className="block" key={optionIndex}><input type="radio" name={`${quiz.id}-${index}`} disabled={!!quiz.answers} checked={(quiz.answers ?? answers[quiz.id])?.[index] === optionIndex} onChange={() => setAnswers((previous) => { const next = [...(previous[quiz.id] ?? [])]; next[index] = optionIndex; return { ...previous, [quiz.id]: next }; })} /> {option}</label>)}{quiz.answers && <><p className="text-sm">{t('correctAnswer', { answer: item.options[item.correctIndex], explanation: item.explanation })}</p><button className="text-sm underline" onClick={() => void openCitation(item.citation)}>{t('viewSource', { title: item.citation.mediaTitle, seconds: item.citation.startSeconds.toFixed(1) })}</button></>}</div>)}{!quiz.answers && <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void run(async () => { await learningApi.submitQuiz(quiz.id, answers[quiz.id] ?? []); setQuizzes(await learningApi.quizzes(book.id)); })}>{t('submitQuiz')}</button>}</article>)}
                 </>}
             </section>}</>}

@@ -21,6 +21,7 @@ export type BrowserMedia = {
   sample?: string;
   poster?: string;
   subtitles: File[];
+  sampleCaptions?: string;
   sampleCues?: SrtLine[];
   generatedCues?: SrtLine[];
   /** 云端识别的原始字幕，仅保留在当前页面，方便校对和恢复。 */
@@ -57,6 +58,24 @@ export async function readSubtitles(file: File) {
   const lines = /\.(ass|ssa)$/i.test(file.name) ? parseAss(text) : parseSrt(text);
   if (!lines.length) throw new Error('这个文件里没有可用的字幕。请检查格式和文字编码。');
   return lines.toSorted((a, b) => a.start - b.start);
+}
+
+/** 页面提供的单语字幕采用 WebVTT，保留原时间轴并跳过注释块。 */
+export function parseVtt(text: string) {
+  const lines: SrtLine[] = [];
+  for (const block of text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+    const rows = block.split('\n');
+    const timing = rows.findIndex(row => row.includes('-->'));
+    if (timing < 0) continue;
+    const match = rows[timing].match(/^\s*(\d+):(\d{2}):(\d{2})\.(\d{3})\s+-->\s+(\d+):(\d{2}):(\d{2})\.(\d{3})/);
+    if (!match) continue;
+    const parts = match.slice(1).map(Number);
+    const start = parts.slice(0, 4).reduce((time, part, i) => time + part * [3600, 60, 1, .001][i], 0);
+    const end = parts.slice(4).reduce((time, part, i) => time + part * [3600, 60, 1, .001][i], 0);
+    const contentEn = rows.slice(timing + 1).join('\n').trim();
+    if (contentEn && end > start) lines.push({ index: lines.length, start, end, contentEn, contentZh: '' });
+  }
+  return lines;
 }
 
 /** 双语字幕时间统一显示为与播放器一致的分秒或时分秒。 */

@@ -19,6 +19,8 @@ import TranscriptButton from './TranscriptButton';
 import WithMarkdownTooltip from '@/fronted/components/shared/common/WithMarkdownTooltip';
 import { playerApi } from '@/fronted/features/player/playerApi';
 import { useTranslation as useI18nTranslation } from 'react-i18next';
+import { BookOpen } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 /**
  * 从运行时设置缓存读取快捷键。
@@ -38,6 +40,7 @@ const getShortcut = (key: RuntimeSettingKey) => {
  */
 export default function ControlBox() {
   const { t } = useI18nTranslation('player');
+  const navigate = useNavigate();
   const {
     showEn,
     showCn,
@@ -252,6 +255,14 @@ export default function ControlBox() {
           <RepairPlaybackButton className="h-8 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/70 px-3 text-xs font-normal text-muted-foreground hover:text-foreground transition-colors shadow-none" />
           <TranscriptButton className="h-8 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/70 px-3 text-xs font-normal text-muted-foreground hover:text-foreground transition-colors shadow-none" />
           <AutoClipButton className="h-8 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/70 px-3 text-xs font-normal text-muted-foreground hover:text-foreground transition-colors shadow-none" />
+          <button
+            type="button"
+            onClick={() => navigate('/learning', { state: { studyVideoId: useFile.getState().videoId } })}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 text-xs font-normal text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground shadow-none"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            用视频练习
+          </button>
         </div>
       </CardContent>
     </Card>

@@ -21,7 +21,7 @@ from backend.accounts import (
     account_key, check_password, reset_account,
 )
 from backend.ai_provider import WebAI
-from backend.lesson import LESSON, QUESTIONS, public_question
+from backend.lesson import LESSON, QUESTIONS, SAMPLES, lesson_media, public_question
 from backend.media_learning import media_router
 from backend.notebooks import notebook_router
 from backend.lesson_events import publish_event
@@ -65,8 +65,9 @@ class Source(Event):
 Action = Annotated[SaveWord | Review | Answer | Source, Field(discriminator="kind")]
 
 
-def lesson_state(events: list[dict]) -> dict:
+def lesson_state(events: list[dict], lesson: dict | None = None) -> dict:
     """从本人记录计算任务进度、下一题与建议。"""
+    lesson = lesson or LESSON
     saved = any(e["kind"] == "save" for e in events)
     reviews = [e for e in events if e["kind"] == "review"]
     answers = [e for e in events if e["kind"] == "answer"]
@@ -77,9 +78,9 @@ def lesson_state(events: list[dict]) -> dict:
     ))
     question = None
     if not first:
-        question = public_question(0)
+        question = public_question(0, lesson)
     elif can_retry and len(answers) == 1:
-        question = public_question(1)
+        question = public_question(1, lesson)
     if not reviews:
         next_step = "先听原句并完成一次词义回忆。"
     elif not first:
@@ -93,18 +94,19 @@ def lesson_state(events: list[dict]) -> dict:
     elif not answers[-1]["correct"] or reviews[-1]["rating"] != "remembered":
         next_step = "下次先关闭提示，再听原句回忆一次词义。"
     else:
-        next_step = "试着用 context 写一个新句子。"
+        next_step = "试着用 " + lesson["word"] + " 写一个新句子。"
     return {"saved": saved, "reviews": reviews, "answers": answers, "sources": sources,
             "question": question, "nextStep": next_step}
 
 
-def event_result(action: Action, state: dict) -> dict:
+def event_result(action: Action, state: dict, lesson: dict | None = None) -> dict:
     """按已保存状态校验步骤并对当次题目判分。"""
+    lesson = lesson or LESSON
     match action:
         case SaveWord():
             if state["saved"]:
                 raise HTTPException(409, "这条语境已收藏，请刷新记录。")
-            return {"word": LESSON["word"]}
+            return {"word": lesson["word"]}
         case Review():
             if not state["saved"]:
                 raise HTTPException(409, "请先收藏本句。")
@@ -113,19 +115,20 @@ def event_result(action: Action, state: dict) -> dict:
             question = state["question"]
             if not state["reviews"] or not question or action.question_id != question["id"]:
                 raise HTTPException(409, "这道题暂不可提交，请刷新任务。")
-            definition = next(item for item in QUESTIONS if item["id"] == question["id"])
+            definition = next(item for item in lesson.get("questions", QUESTIONS) if item["id"] == question["id"])
+            explanation = definition.get("explanations", [definition.get("explanation", "")]*3)[action.choice]
             return {"questionId": question["id"], "choice": action.choice,
                     "correct": action.choice == definition["correct"], "cueId": definition["cueId"],
-                    "explanation": definition["explanations"][action.choice]}
+                    "explanation": explanation}
         case Source():
-            if not any(cue["id"] == action.cue_id for cue in LESSON["cues"]):
+            if not any(cue["id"] == action.cue_id for cue in lesson["cues"]):
                 raise HTTPException(422, "该出处不属于本任务。")
             if action.question_id and not any(
                 answer["questionId"] == action.question_id and answer["cueId"] == action.cue_id
                 for answer in state["answers"]
             ):
                 raise HTTPException(409, "请先提交对应题目，再打开反馈中的出处。")
-            return {"cueId": action.cue_id, "questionId": action.question_id}
+            return {"cueId": action.cue_id, "questionId": action.question_id, "word": lesson["word"]}
 
 
 def create_app(
@@ -166,6 +169,10 @@ def create_app(
             raise HTTPException(401, "请先登录。")
         return owner
 
+    from backend.samples import sample_router
+    from backend.lesson import SAMPLES
+    sample_routes = sample_router(ROOT / "resources" / "samples", SAMPLES)
+    api.include_router(sample_routes)
     api.include_router(media_router(storage, session, ROOT / "resources" / "dictionary.sqlite"))
     api.include_router(subtitle_ai_router(ai, session))
     api.include_router(notebook_router(storage, ai, session))
@@ -244,40 +251,48 @@ def create_app(
         response.delete_cookie(COOKIE, path="/api", secure=secure, httponly=True, samesite="strict")
         return {"signedIn": False}
 
+    def requested_lesson(request: Request) -> dict:
+        """只接受示例目录中的课程，历史或未知选择仍使用默认课程。"""
+        sample_id = request.cookies.get("cuelearn_sample", "")
+        selected = next((sample for sample in SAMPLES if sample["id"] == sample_id), None)
+        return lesson_media(selected)
+
     @api.get("/api/task")
-    def task(owner: Annotated[str, Depends(session)]) -> dict:
+    def task(request: Request, owner: Annotated[str, Depends(session)]) -> dict:
+        lesson = requested_lesson(request)
         with storage.connect() as db:
-            return {"lesson": LESSON, "state": lesson_state(storage.events(db, owner, LESSON["id"])),
+            return {"lesson": lesson, "state": lesson_state(storage.events(db, owner, lesson["id"]), lesson),
                     "browserProfile": owner}
 
     @api.post("/api/task/events")
     def record(action: Action, request: Request, owner: Annotated[str, Depends(session)]) -> dict:
-        """启用同步时，只有 PocketBase 确认写入后才提交本地进度。"""
+        """启用同步时，只有账号所选任务的练习才进入该任务的判分与记录。"""
+        lesson = requested_lesson(request)
         payload = action.model_dump_json()
         key = str(action.request_id)
         with storage.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute(
                 "SELECT input FROM web_events WHERE owner = ? AND lesson = ? AND request_id = ?",
-                (owner, LESSON["id"], key),
+                (owner, lesson["id"], key),
             ).fetchone()
-            events = storage.events(db, owner, LESSON["id"])
+            events = storage.events(db, owner, lesson["id"])
             if previous:
                 if previous["input"] != payload:
                     raise HTTPException(409, "该提交编号已用于另一项操作。")
-                return lesson_state(events)
-            result = event_result(action, lesson_state(events))
-            storage.append(db, owner, LESSON["id"], key, action.kind, payload, result)
+                return lesson_state(events, lesson)
+            result = event_result(action, lesson_state(events, lesson), lesson)
+            storage.append(db, owner, lesson["id"], key, action.kind, payload, result)
             if publish:
                 auth = db.execute("SELECT account, token FROM web_session_auth WHERE digest = ?",
                                   (storage.digest(request.cookies[COOKIE]),)).fetchone()
                 if not auth:
                     raise HTTPException(401, "请重新登录以同步学习记录。")
                 publish_event(pb, auth["token"], {
-                    "owner": auth["account"], "lesson": LESSON["id"], "request_id": key,
+                    "owner": auth["account"], "lesson": lesson["id"], "request_id": key,
                     "kind": action.kind, "input": action.model_dump(mode="json"), "result": result,
                 })
-            return lesson_state(storage.events(db, owner, LESSON["id"]))
+            return lesson_state(storage.events(db, owner, lesson["id"]), lesson)
 
     public = static_dir or ROOT / "frontend" / "dist"
     if public.is_dir():

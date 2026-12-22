@@ -1,0 +1,85 @@
+[
+  {
+    "id": "fish-oxygen",
+    "title": "鱼如何高效呼吸？ · TED-Ed",
+    "source": "fish.mp4",
+    "media": "fish.mp4.zst",
+    "archive": "fish-oxygen/fish.mp4.zst",
+    "sha256": "855b11cd87c7303e451e999be66f3dd0262f2e8bf3c93e53a71f93ecc2591661",
+    "poster": "fish-oxygen/fish.jpg",
+    "word": "gills",
+    "hint": "想一想，鱼在水里用什么结构呼吸？",
+    "meaning": "鱼鳃：鱼类在水中交换氧气的主要器官。",
+    "questions": [
+      [
+        "下面哪一句正确使用了 gills？",
+        [
+          "Fish use gills to breathe underwater.",
+          "Fish use gills to fly above the clouds.",
+          "Fish use gills to store food on land."
+        ],
+        0,
+        "fish-09",
+        "这句话说的是鱼在水下用鳃呼吸。"
+      ],
+      [
+        "在这段讲解中，gills 指的是什么？",
+        [
+          "鱼在水中用来呼吸的鳃",
+          "鱼为了游得更快而长出的鳍",
+          "鱼用来看清深水环境的眼睛"
+        ],
+        0,
+        "fish-10",
+        "从水中提取氧气的结构叫 gills（鱼鳃），不是鳍或眼睛。"
+      ],
+      [
+        "鱼在水中呼吸时，首先做什么？",
+        [
+          "先让水进入头部，再流过鳃。",
+          "先吸入空气，并把空气储存在肺部。",
+          "先让水流过鳍，再把鳍闭合。"
+        ],
+        0,
+        "fish-13",
+        "先让水进入，接着经过鳃、从鳃盖流出。"
+      ]
+    ]
+  },
+  {
+    "id": "ted-to-dont",
+    "title": "怎样少浪费一点时间？ · TED",
+    "source": "ted.mp4",
+    "media": "ted.mp4.zst",
+    "archive": "ted-to-dont/ted.mp4.zst",
+    "sha256": "cb0408e6a087de0b0fd4daf37d37a2ca5638f2184dfe440ffb3fc8e4fce8d3f3",
+    "poster": "ted-to-dont/ted.jpg",
+    "word": "to-don’t",
+    "hint": "这是演讲者把待办清单改了一个词。她说的“不做清单”是什么？",
+    "meaning": "一份明确提醒自己不要做的事项清单。",
+    "questions": [
+      [
+        "别人列的是 to-do list，演讲者的 to-don’t list 是什么？",
+        [
+          "一份提醒自己不要做什么的清单。",
+          "一份提醒自己必须起床的闹钟设置。",
+          "一份已经确认永远不会犯错的清单。"
+        ],
+        0,
+        "ted-01",
+        "to-do 是待办；to-don’t 可以说成“不做清单”，列出要避免的行为。"
+      ],
+      [
+        "演讲者为什么用 to-don’t list 这个说法？",
+        [
+          "她想提醒自己少做浪费时间的习惯，例如睡前刷手机。",
+          "她认为自己不需要安排时间。",
+          "她想用清单证明自己从不浪费时间。"
+        ],
+        0,
+        "ted-02",
+        "她明明非常不想浪费时间，却仍会熬夜、刷手机。因此清单是在提醒自己戒掉这些习惯。"
+      ]
+    ]
+  }
+]

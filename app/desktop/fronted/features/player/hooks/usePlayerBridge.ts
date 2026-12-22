@@ -84,6 +84,19 @@ export function usePlayerBridge(navigate: (path: string) => void) {
             const currentPath = StrUtil.isBlank(subtitlePath) ? null : subtitlePath!;
             const incrementalSnapshot = await transcriptApi.getSessionSnapshot(videoPath!);
             if (cancelled || videoPath !== useFile.getState().videoPath) return;
+            if (!currentPath && Number.isFinite(usePlayer.getState().duration)) {
+                try {
+                    const resolution = await playerApi.getPlayerSubtitle(currentVideoId);
+                    if (cancelled || videoPath !== useFile.getState().videoPath) return;
+                    if (resolution.subtitlePath) {
+                        useSubtitleSuspicion.getState().setReasons([]);
+                        useFile.setState({ subtitlePath: resolution.subtitlePath });
+                        return;
+                    }
+                } catch (error) {
+                    logger.warn('failed to resolve generated subtitle', { error });
+                }
+            }
             if (incrementalSnapshot && incrementalSnapshot.sentences.length > 0) {
                 // 转录进行中：增量字幕优先于已挂载的 SRT，直到会话结束。
                 // 字幕正在重新生成，之前“字幕不对”的引导不再成立。

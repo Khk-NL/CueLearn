@@ -45,6 +45,9 @@ const quizSchema = z.object({ insufficient: z.boolean(), questions: z.array(z.ob
 /** 编排学习账号、生词复习与笔记本的持久化流程。 */
 @injectable()
 export default class LearningService {
+    /** 尚未登录时在本次会话内定位已出题的笔记本，不写入账号数据。 */
+    private readonly pendingStudy = new Map<string, { videoId: string; notebookId: string; book: LearningNotebook }>();
+
     /** 创建学习服务，复用现有本地词汇仓储。 */
     constructor(
         @inject(TYPES.PocketBaseClient) private readonly pb: PocketBaseClient,
@@ -311,6 +314,50 @@ export default class LearningService {
         await this.pb.delete('notebook_sources', source.id);
     }
 
+    /**
+     * 按当前用户仍然有权引用的资料定位本地视频，不从渲染进程上传文件路径。
+     * @param videoId 本地视频记录标识。
+     */
+    public async studyForVideo(videoId: string): Promise<{ notebookId: string; sourceId: string } | null> {
+        const video = await this.history.findById(videoId);
+        if (!video) return null;
+        const mediaKey = await this.media.fingerprint(path.join(video.base_path, video.file_name));
+        const sources = await this.pb.list<SourceRecord>('notebook_sources');
+        const source = sources.find((item) => item.media_key === mediaKey);
+        if (!source || !(await this.media.resolve(source.media_key, true))) return null;
+        const quiz = await this.pb.findByField<QuizRecord>('quiz_attempts', 'notebook', source.notebook);
+        return { notebookId: source.notebook, sourceId: quiz ? source.media_key : '' };
+    }
+
+    /** 登记当前视频的出题笔记本（即使账号尚未登录）；已有练习则直接返回。 */
+    public async ensureStudyQuiz(notebookId: string, videoId: string): Promise<LearningNotebook> {
+        const video = await this.history.findById(videoId);
+        if (!video || (this.pb.getAccount() && !(await this.watchHistory.playerDetail(videoId)))) throw new Error('请先在播放器打开这段视频');
+        const mediaKey = await this.media.fingerprint(path.join(video.base_path, video.file_name));
+        if (!(await this.media.resolve(mediaKey, true))) throw new Error('本机找不到该视频或其字幕');
+        if (!this.pb.getAccount()) {
+            const draft = this.pendingStudy.get(mediaKey);
+            if (draft?.videoId === videoId && draft.notebookId === notebookId) return draft.book;
+            if (await this.pb.findByField<NotebookRecord>('notebooks', 'id', notebookId).catch(() => null)) {
+                const quiz = await this.createQuiz(notebookId);
+                const book = (await this.notebooks()).find((item) => item.id === notebookId);
+                if (!book || this.pendingStudy.has(mediaKey)) throw new Error('请先将当前视频加入本机已关联的笔记本');
+                this.pendingStudy.set(mediaKey, { videoId, notebookId, book });
+                return book;
+            }
+        }
+        if (!this.pendingStudy.has(mediaKey)) await this.addSource({ notebookId, videoId });
+        await this.notebookLines(notebookId).catch((error) => {
+            if (!this.pendingStudy.has(mediaKey)) throw error;
+        });
+        const existing = await this.pb.listByField<QuizRecord>('quiz_attempts', 'notebook', notebookId);
+        if (!existing.length) await this.createQuiz(notebookId);
+        const book = (await this.notebooks()).find((item) => item.id === notebookId);
+        if (!book) throw new Error('笔记本不存在');
+        this.pendingStudy.delete(mediaKey);
+        return book;
+    }
+
     /** 列出账号笔记本及资料可用状态。 */
     public async notebooks(): Promise<LearningNotebook[]> {
         const [books, sources] = await Promise.all([this.pb.list<NotebookRecord>('notebooks'), this.pb.list<SourceRecord>('notebook_sources')]);
@@ -418,11 +465,35 @@ export default class LearningService {
     /** 生成带真实字幕出处的四选一题目。 */
     public async createQuiz(notebookId: string): Promise<LearningQuiz> {
         const lines = await this.notebookLines(notebookId);
-        const generated = await this.generate(quizSchema, '生成 3 道基于字幕内容的四选一理解题，每题给出可核对的字幕编号', lines);
-        if (generated.insufficient || !generated.questions.length) throw new Error('所选字幕资料不足，无法生成测验');
+        // 按来源交错取片段，长资料不必全部发送，避免只考开头或挤掉后面的来源。
+        const bySource = new Map<string, typeof lines>();
+        for (const line of lines) {
+            const group = bySource.get(line.citation.mediaKey) ?? [];
+            group.push(line);
+            bySource.set(line.citation.mediaKey, group);
+        }
+        const budget = Math.min(240, lines.length);
+        const groups = [...bySource.values()].map((group) => {
+            const quota = Math.min(group.length, Math.max(Math.ceil(budget / bySource.size), Math.floor(group.length * budget / lines.length)));
+            return Array.from({ length: quota }, (_, index) => group[Math.floor(index * group.length / quota)]);
+        });
+        const sample: typeof lines = [];
+        while (sample.length < budget) {
+            for (const group of groups) {
+                if (group.length && sample.length < budget) sample.push(group.shift()!);
+            }
+        }
+        const generated = await this.generate(quizSchema, '生成 3 道基于字幕内容的四选一理解题，每题给出可核对的字幕编号。不同出处不代表错误选项；选项应互不重复且仅一个正确，附一句说明。', sample);
+        if (generated.insufficient || generated.questions.length !== 3) throw new Error('所选字幕资料不足，无法生成测验');
+        const used = new Set<number>();
         const questions = generated.questions.map((item) => {
             const citation = lines.find((line) => line.id === item.citationId)?.citation;
             if (!citation) throw new Error('模型返回了不存在的字幕出处，请重试');
+            if (used.has(item.citationId) || !item.prompt.trim() || item.options.some((option) => !option.trim())
+                || new Set(item.options.map((option) => option.trim().toLowerCase())).size !== 4
+                || !Number.isInteger(item.correctIndex) || item.correctIndex < 0 || item.correctIndex >= item.options.length
+                || !item.explanation.trim()) throw new Error('生成的题目选项有重复或缺少解释，请重试');
+            used.add(item.citationId);
             return { prompt: item.prompt, options: item.options, correctIndex: item.correctIndex, explanation: item.explanation, citation };
         });
         const saved = await this.pb.create<QuizRecord>('quiz_attempts', { notebook: notebookId, questions });

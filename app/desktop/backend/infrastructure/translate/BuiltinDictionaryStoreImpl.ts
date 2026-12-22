@@ -83,7 +83,11 @@ export class BuiltinDictionaryStoreImpl implements BuiltinDictionaryStore {
 
         this.open();
         const selectStmt = this.selectStmt!;
-        const row = this.select(selectStmt, normalized) ?? this.select(selectStmt, lemmatizeWord(normalized));
+        const candidates = [normalized, normalized.replace(/['’‘]/g, "'"), lemmatizeWord(normalized)];
+        if (/^[a-z]+['’‘](?:s|re|ve|ll|d|t|m)$/i.test(normalized)) {
+            candidates.push(normalized.slice(0, -2));
+        }
+        const row = candidates.map((key) => this.select(selectStmt, key)).find((candidate) => candidate != null);
         if (!row) {
             return null;
         }

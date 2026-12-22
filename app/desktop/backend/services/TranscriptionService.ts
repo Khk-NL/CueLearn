@@ -6,7 +6,7 @@ import * as path from 'path';
 import FfmpegService from '@/backend/services/FfmpegService';
 import {getMainLogger} from '@/backend/infrastructure/logger';
 import objectHash from 'object-hash';
-import { serializeSrt } from '@/common/utils/subtitle';
+import { parseSrt, serializeSrt, type SrtLine } from '@/common/utils/subtitle';
 import SpeechRecognitionGateway, {
     SpeechRecognitionResult,
     SpeechRecognitionToken,
@@ -91,6 +91,7 @@ const MAX_CHUNK_RETRY = 2;
 
 /** 相邻音频分段的语音重叠时长（秒），用于避免切分边界切到单词。 */
 const CHUNK_OVERLAP_SECONDS = 1;
+const SRT_PROVENANCE = 'CueLearn / whisper.cpp transcription';
 
 /**
  * 转录任务的日志检索键。
@@ -144,6 +145,44 @@ export class LocalTranscriptionServiceImpl implements TranscriptionService {
     private activeRecognitionGateway: SpeechRecognitionGateway | null = null;
 
     private readonly subtitleSegmenter = new EnglishSubtitleSegmenter();
+
+    /**
+     * 查询与媒体同名的字幕路径。
+     * @param filePath 归一化后的媒体绝对路径。
+     */
+    private companionSubtitlePath(filePath: string): string {
+        return filePath.replace(/\.[^/.]+$/, '') + '.srt';
+    }
+
+    /**
+     * 检查是否存在这份媒体先前由本应用生成的可用字幕，不把手工或别的字幕当作缓存。
+     * @param filePath 媒体路径。
+     * @param signal 取消信号。
+     * @returns 命中时返回字幕路径，否则 null。
+     */
+    private async reusableSubtitle(filePath: string, signal: AbortSignal): Promise<string | null> {
+        const subtitlePath = this.companionSubtitlePath(filePath);
+        if (!await this.fileSystemGateway.fileExists(subtitlePath)) return null;
+        const content = await this.fileSystemGateway.readTextFile(subtitlePath).catch(() => '');
+        // 只认应用自己写在普通字幕后面的标记，不把同名的手工 SRT 当作缓存。
+        const footer = `\n\n${SRT_PROVENANCE}\n`;
+        const body = content.replace(/\r\n/g, '\n').trimEnd();
+        if (!body.endsWith(footer.trimEnd()) || signal.aborted) return null;
+        const lines = parseSrt(body.slice(0, -footer.trimEnd().length));
+        if (lines.length === 0 || lines.some((line) => !Number.isFinite(line.start) || !Number.isFinite(line.end)
+            || line.end <= line.start || !line.contentEn.trim())) return null;
+        await this.storageDirectoryProvider.ensurePathAccessPermissionIfExists(subtitlePath);
+        return subtitlePath;
+    }
+
+    /**
+     * 验证已有本机转录字幕可复用，供启动前跳过推理引擎的模型检测。
+     * 不会修改文件，不保证之后文件不会被其他程序替换。
+     * @param filePath 待转录媒体的绝对路径。
+     */
+    public async hasReusableSubtitle(filePath: string): Promise<boolean> {
+        return await this.reusableSubtitle(this.normalizeFilePath(filePath), new AbortController().signal) !== null;
+    }
 
     /**
      * 校验并归一化媒体绝对路径，确保数据库唯一索引和内存队列使用同一键。
@@ -389,6 +428,26 @@ export class LocalTranscriptionServiceImpl implements TranscriptionService {
             await this.sendProgress(0, filePath, TranscriptTaskState.INIT, 0);
             if (signal.aborted) throw new CancelByUserError('Transcription cancelled by user');
 
+            const reusableSubtitlePath = await this.reusableSubtitle(filePath, signal);
+            if (reusableSubtitlePath) {
+                const subtitlePath = reusableSubtitlePath;
+                // 没有重新识别，不更新文件；播放位置恢复后也不会再次提取音频。
+                await this.subtitleService.parseSrt(subtitlePath).catch((error) => {
+                    this.logger.warn('Reusable subtitle could not be preloaded; playback will load it', {
+                        subtitlePath,
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                });
+                this.activeFilePath = null;
+                this.activeRecognitionGateway = null;
+                this.sessions.delete(filePath);
+                await this.sendProgress(0, filePath, TranscriptTaskState.DONE, 100, {
+                    srtPath: subtitlePath,
+                    message: '已复用本地生成的字幕',
+                });
+                return;
+            }
+
             // 临时目录
             // 包含时间戳，避免同一文件并发任务相互覆盖
             const folderName = objectHash(`${filePath}::${Date.now()}`);
@@ -454,6 +513,8 @@ export class LocalTranscriptionServiceImpl implements TranscriptionService {
 
         const chunkTimelines: SpeechRecognitionToken[][] = Array.from({ length: wavPaths.length }, () => []);
         const session = this.sessions.get(filePath);
+        /** 已识别的原始句子，用于在下一块到达时续接窗口末端的同一句。 */
+    const allLines: SrtLine[] = [];
         /** 待识别块队列；每轮取队首前沿最新播放位置重排，因此队列内容会随用户跳转变化。 */
         const pending: number[] = wavPaths.map((_, index) => index);
         /**
@@ -519,15 +580,42 @@ export class LocalTranscriptionServiceImpl implements TranscriptionService {
             if (session) {
                 // 增量阶段使用全局稳定序号，避免各块的局部字幕序号互相覆盖。
                 const chunk: TranscriptChunkResult = { filePath, chunkIndex: index, start: ranges[index].start, end: ranges[index].end, sentences: lines.map((line) => ({ ...line, index: index * 100000 + line.index })) };
-                session.chunks.set(index, chunk);
-                const allLines = Array.from(session.chunks.values())
-                    .sort((a, b) => a.chunkIndex - b.chunkIndex)
-                    .flatMap((c) => c.sentences);
-                const { sentences } = this.subtitleService.buildSentencesFromLines(allLines, session.sessionId, {
+                const { sentences } = this.subtitleService.buildSentencesFromLines(chunk.sentences, session.sessionId, {
                     reuseSentences: session.builtSentences,
                 });
-                sentences.forEach((sentence) => session.builtSentences.set(sentence.index, sentence));
-                this.rendererGateway.fireAndForget('transcript/chunk-result', { filePath, sessionId: session.sessionId, sentences });
+                const previousLines = allLines.slice();
+                allLines.push(...chunk.sentences);
+                // 跨块合并同一句：替换下一次重建/重试涉及的结尾部分，已经展示的前几步保持原 ID。
+                let keepFrom = sentences.length;
+                const tail = sentences[sentences.length - 1];
+                if (tail) {
+                    const last = previousLines.at(-1);
+                    const previous = last && session.builtSentences.get(last.index);
+                    const endsAtWindow = !!last && last.end === tail.end && last.start === tail.start;
+                    if (previous && Number.isFinite(nextCut) && previous.text.trim() === tail.text.trim()
+                        && last.end === ranges[index].end && tail.end < nextCut && tail.start < ranges[index].start) {
+                        // 句首已在前一窗出现，保留之前的真实句首；末尾因硬切产生的换行停靠新边界。
+                        keepFrom = sentences.indexOf(previous);
+                        if (keepFrom >= 0) {
+                            const boundary = tail.text.lastIndexOf('\n');
+                            const text = boundary < 0 ? previous.text : `${previous.text}${tail.text.slice(boundary)}`
+                                .replace(/^\s+/, '').replace(/^\n/, '');
+                            sentences[keepFrom] = { ...tail, text, start: previous.start, end: Math.max(previous.end, tail.end) };
+                        }
+                        if (keepFrom < 0) keepFrom = sentences.length - 2;
+                    } else if (!endsAtWindow) keepFrom = sentences.findIndex((sentence) => sentence.start >= ranges[index].start);
+                    if (keepFrom < 0) keepFrom = endsAtWindow ? sentences.length - 1 : 0;
+                }
+                // 替换窗口末端句子：保留旧前缀，再追加最新全文句，避免把上一块等到的开头重新写一遍。
+                session.chunks.set(index, chunk);
+                const prefix = sentences.slice(0, keepFrom).map((sentence) => {
+                    const previous = session.builtSentences.get(sentence.index);
+                    return previous && previous.text === sentence.text && previous.end === sentence.end && previous.start === sentence.start
+                        ? previous : sentence;
+                });
+                const updated = [...prefix, ...sentences.slice(keepFrom)];
+                updated.forEach((sentence) => session.builtSentences.set(sentence.index, sentence));
+                this.rendererGateway.fireAndForget('transcript/chunk-result', { filePath, sessionId: session.sessionId, sentences: updated });
             }
         }
         if (signal.aborted) throw new CancelByUserError('Transcription cancelled by user');
@@ -537,8 +625,8 @@ export class LocalTranscriptionServiceImpl implements TranscriptionService {
             ranges.map((range) => range.start),
         );
         if (lines.length === 0) throw new Error('Parakeet v3 未识别出可用字幕');
-        const finalSrt = serializeSrt(lines, { reindex: true });
-        const srtFileName = filePath.replace(/\.[^/.]+$/, '') + '.srt';
+        const srtFileName = this.companionSubtitlePath(filePath);
+        const finalSrt = `${serializeSrt(lines, { reindex: true }).trimEnd()}\n\n${SRT_PROVENANCE}\n`;
         await this.storageDirectoryProvider.ensurePathAccessPermissionIfExists(srtFileName);
         await this.fileSystemGateway.writeTextFile(srtFileName, finalSrt);
 

@@ -49,7 +49,7 @@ $env:CUELEARN_POCKETBASE_URL = "http://127.0.0.1:8090"
 uv run uvicorn backend.main:app --host 127.0.0.1 --port 8012
 ```
 
-浏览器访问 `http://127.0.0.1:8012`。开发时可另开终端执行 `yarn web:dev`，Vite 会将 `/api` 转发到 8012。课件为组内编写的示例文本与合成旁白，随站点提供 MP4 和 VTT。
+浏览器访问 `http://127.0.0.1:8012`。开发时可另开终端执行 `yarn web:dev`，Vite 会将 `/api` 和 `/media` 转发到 8012。媒体库提供内置英语示例和本地媒体导入；示例字幕与封面随站点提供，压缩视频在播放请求时解压并校验。
 
 ## 运行数据
 
@@ -60,6 +60,7 @@ uv run uvicorn backend.main:app --host 127.0.0.1 --port 8012
 | `CUELEARN_WEB_SECURE_COOKIE` | HTTPS 部署设为 `1` |
 | `CUELEARN_WEB_INVITE_CODE` | 设置 16 到 200 字符的私密邀请码后开放注册。留空时可用已有账号登录 |
 | `CUELEARN_WEB_EMAIL` | SMTP 和网页邮件链接验收通过后设为 `1`。启用后要求普通账号先验证邮箱 |
+| `CUELEARN_SAMPLE_CACHE` | 按需解压后的示例视频缓存目录，默认使用系统临时目录下的 `cuelearn-samples` |
 
 同域提供网页、媒体和 API。需要云端演示时，给 SQLite 配置持久化目录，经受控的 HTTPS 入口提供服务，并在部署端配置普通账号及登录限流。旧课程服务 `app.main:app` 仍用于本机实验。对外入口应指向 `backend.main:app`。
 
@@ -78,7 +79,7 @@ uv run uvicorn backend.main:app --host 127.0.0.1 --port 8012
 
 ## 答辩路径
 
-登录 → 开始第一课 → 播放短课并收藏 context → 显示释义后选「模糊」 → 首答选「一场比赛」 → 回看 00:07 → 完成新语境题 → 查看学习报告并刷新。报告会按实际顺序列出自评、作答和出处记录。
+登录 → 开始第一课（默认是氧气与鱼鳃的示例，可切换到时间规划演讲）→ 播放并收藏当前示例的目标词 → 完成回忆和小测 → 查看学习报告并刷新。切换到另一示例后应只显示对应示例的进度；报告按实际顺序列出自评、作答和出处记录。
 
 补充材料与尚待验收项见 [W9 方案核对](../docs/w9-plan-review.md)。
 

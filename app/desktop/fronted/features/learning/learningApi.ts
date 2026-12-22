@@ -31,6 +31,8 @@ export const learningApi = {
     stats: () => backendClient.call('learning/stats'),
     /** 读取笔记本及资料状态。 */
     notebooks: () => backendClient.call('learning/notebooks'),
+    /** 确认账号保存的、对应当前视频的资料。 */
+    studyForVideo: (videoId: string) => backendClient.call('learning/notebook/for-video', { videoId }),
     /** 创建笔记本。 */
     createNotebook: (title: string) => backendClient.call('learning/notebook/create', { title }),
     /** 将已有视频加入笔记本。 */
@@ -43,6 +45,8 @@ export const learningApi = {
     summary: (notebookId: string) => backendClient.call('learning/notebook/summary', { notebookId }),
     /** 根据选中字幕生成测验。 */
     createQuiz: (notebookId: string) => backendClient.call('learning/notebook/quiz/create', { notebookId }),
+    /** 返回已有练习的出题笔记本，没有练习时只登记该视频一次。 */
+    ensureStudyQuiz: (notebookId: string, videoId: string) => backendClient.call('learning/notebook/study', { notebookId, videoId }),
     /** 保存测验答案。 */
     submitQuiz: (quizId: string, answers: number[]) => backendClient.call('learning/notebook/quiz/submit', { quizId, answers }),
     /** 读取笔记本的测验。 */

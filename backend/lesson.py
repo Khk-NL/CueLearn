@@ -1,6 +1,30 @@
 """随课程展示交付的一份固定题目快照。"""
 
-LESSON = {
+import os
+from pathlib import Path
+from backend.samples import load_samples
+
+SAMPLES = load_samples(Path(os.environ.get("CUELEARN_SAMPLE_DIR", Path(__file__).resolve().parents[1] / "resources" / "samples")))
+SAMPLE = {**SAMPLES[0], "id": f"sample:{SAMPLES[0]['id']}", "samples": SAMPLES} if SAMPLES else {}
+
+
+def lesson_media(sample: dict | None = None) -> dict:
+    """按请求固定选中的样例；浏览器只通过媒体、封面与字幕路由访问内容。"""
+    selected = sample or (SAMPLES[0] if SAMPLES else None)
+    if selected is None:
+        return LESSON
+    return {
+        **selected,
+        "id": f"sample:{selected['id']}",
+        "poster": f"/api/samples/{selected['id']}/poster",
+        "video": f"/api/samples/{selected['id']}/media",
+        "captions": f"/api/samples/{selected['id']}/captions",
+        "samples": [{**item, "poster": f"/api/samples/{item['id']}/poster",
+                     "video": f"/api/samples/{item['id']}/media",
+                     "captions": f"/api/samples/{item['id']}/captions"} for item in SAMPLES],
+    }
+
+LESSON = SAMPLE or {
     "id": "context-v1",
     "title": "在句子里理解 context",
     "video": "/media/context.mp4",
@@ -16,7 +40,7 @@ LESSON = {
     "meaning": "语境、上下文。句子周围的信息帮助你理解或记住一个词。",
 }
 
-QUESTIONS = (
+LEGACY_QUESTIONS = (
     {
         "id": "context-first-v1",
         "prompt": "Words are easier to remember in context. 这里的 context 是什么意思？",
@@ -42,9 +66,14 @@ QUESTIONS = (
         ],
     },
 )
+QUESTIONS = (*SAMPLES[0].get("questions", ()), *LEGACY_QUESTIONS) if SAMPLES else LEGACY_QUESTIONS
 
 
-def public_question(stage: int) -> dict:
-    """作答前只返回题目和选项。"""
-    question = QUESTIONS[stage]
+def public_question(stage: int, lesson: dict | None = None) -> dict:
+    """作答前只返回当前课程题目的题干和选项。"""
+    questions = (lesson or LESSON).get("questions", QUESTIONS)
+    if stage < len(questions):
+        question = questions[stage]
+        return {key: question[key] for key in ("id", "prompt", "options")}
+    question = next(q for q in QUESTIONS if q["id"] == lesson["questions"][stage]["id"])
     return {key: question[key] for key in ("id", "prompt", "options")}

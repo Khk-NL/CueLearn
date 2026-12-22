@@ -26,6 +26,7 @@ export default class LearningController implements Controller {
         registerRoute('learning/review', ({ wordId, rating, durationMs }) => this.learning.review(wordId, rating, durationMs));
         registerRoute('learning/stats', () => this.learning.stats());
         registerRoute('learning/notebooks', () => this.learning.notebooks());
+        registerRoute('learning/notebook/for-video', async ({ videoId }) => this.learning.studyForVideo(videoId));
         registerRoute('learning/notebook/create', ({ title }) => this.learning.createNotebook(title));
         registerRoute('learning/notebook/add-source', (input) => this.learning.addSource(input));
         registerRoute('learning/notebook/remove-source', (input) => this.learning.removeSource(input));
@@ -33,6 +34,7 @@ export default class LearningController implements Controller {
         registerRoute('learning/notebook/answer', ({ notebookId, question }) => this.learning.answer(notebookId, question, 'question'));
         registerRoute('learning/notebook/summary', ({ notebookId }) => this.learning.answer(notebookId, '', 'summary'));
         registerRoute('learning/notebook/quiz/create', ({ notebookId }) => this.learning.createQuiz(notebookId));
+        registerRoute('learning/notebook/study', ({ notebookId, videoId }) => this.learning.ensureStudyQuiz(notebookId, videoId));
         registerRoute('learning/notebook/quiz/submit', ({ quizId, answers }) => this.learning.submitQuiz(quizId, answers));
         registerRoute('learning/notebook/quizzes', ({ notebookId }) => this.learning.quizzes(notebookId));
         registerRoute('learning/notebook/note/add', ({ notebookId, content }) => this.learning.addNote(notebookId, content));

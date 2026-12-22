@@ -920,7 +920,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
      * 若走那条路径，逐句循环的遍数、每遍倍速与循环进度会被反复重置，播放位置也会被拉回句首。
      * 因此这里只更新句子列表与索引，不触碰计划/虚拟组/倍速等播放期状态。
      *
-     * @param sentences 到目前为止的全部句子；同一转录会话内只做追加，长度单调不减
+     * @param sentences 到目前为止的全部句子；允许替换窗口末句的时间或文案，不重置播放进度
      */
     mergeSubtitles: (sentences) => {
       if (sentences.length === 0) return;
@@ -930,8 +930,19 @@ export const usePlayer = create<PlayerState>((set, get) => {
         get().loadSubtitles(sentences);
         return;
       }
-      // 同一会话内后端只追加已完成块，长度不增说明本次推送没带来新句子，无需重建
-      if (sentences.length <= prev.sentences.length) return;
+      // 数量不变时仍可能替换窗尾的编号、文案或时间；只有整批句子都未变才跳过重建。
+      const changed = sentences.length !== prev.sentences.length || sentences.some((sentence, index) => {
+        const before = prev.sentences[index];
+        return sentence.index !== before.index
+          || sentence.fileHash !== before.fileHash
+          || sentence.start !== before.start
+          || sentence.end !== before.end
+          || sentence.adjustedStart !== before.adjustedStart
+          || sentence.adjustedEnd !== before.adjustedEnd
+          || sentence.text !== before.text
+          || sentence.textZH !== before.textZH;
+      });
+      if (!changed) return;
 
       const srt = new SrtTenderImpl(sentences);
       const indexing = buildIndexingCache(sentences);

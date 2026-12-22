@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, Captions, Check, CircleHelp, ClipboardList, LogOut, Play, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Captions, Check, CircleHelp, ClipboardList, LogOut, Play, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 import { ApiError, request } from './api';
-import type { Action, Answer, Cue, Progress, Rating, Task } from './api';
+import type { Action, Answer, Cue, Lesson, Rating, Task } from './api';
 import './style.css';
 import { AccountPage, readMailLink } from './account';
 import { MediaLibrary } from './media/library';
@@ -62,6 +62,7 @@ function useReviewClock(busy: boolean) {
 function Recall({ task, busy, onRate }: { task: Task; busy: boolean; onRate: (rating: Rating, durationMs: number) => void }) {
   const [guided, setGuided] = useState(true);
   const [revealed, setRevealed] = useState(false);
+  useEffect(() => { setGuided(true); setRevealed(false); }, [task.lesson.id]);
   const elapsedMs = useReviewClock(busy);
   const last = task.state.reviews.at(-1);
   return <section className="panel recall" id="recall">
@@ -70,7 +71,7 @@ function Recall({ task, busy, onRate }: { task: Task; busy: boolean; onRate: (ra
       <button type="button" aria-pressed={guided} onClick={() => setGuided(true)}>基础引导</button>
       <button type="button" aria-pressed={!guided} onClick={() => setGuided(false)}>独立挑战</button>
     </div>
-    <div className="vocab"><strong>{task.lesson.word}</strong><p>Words are easier to remember in <em>context</em>.</p></div>
+    <div className="vocab"><strong>{task.lesson.word}</strong><p>{task.lesson.cues[0]?.text}</p></div>
     {guided && <p className="hint"><CircleHelp size={16} />{task.lesson.hint}</p>}
     {revealed ? <>
       <p className="meaning">{task.lesson.meaning}</p>
@@ -104,19 +105,26 @@ function Quiz({ task, busy, onAction, onSource, onReport }: {
 }) {
   const [selected, setSelected] = useState<{ question: string; choice: number }>();
   const { question, answers, reviews } = task.state;
+  const answerWord = question?.word ?? task.lesson.word;
+  const first = answers[0];
   const choice = selected && selected.question === question?.id ? selected.choice : undefined;
+  const retryCue = question ? task.lesson.cues.find(cue => cue.id.endsWith('-retry') && question.id.startsWith(cue.id.slice(0, -6))) : undefined;
+  const recallCue = retryCue ?? task.lesson.cues.find(cue => cue.id === question?.cueId) ?? task.lesson.cues.find(cue => cue.id === first?.cueId) ?? task.lesson.cues[0];
   return <section className="panel quiz" id="quiz">
     <div className="panel-title"><ClipboardList size={19} /><h2 id="practice-title">语境小测</h2></div>
     {!answers.length && <p className="muted">根据刚才听到的句子选一个答案。提交后会看到解析。</p>}
     {answers.map((answer, i) => <Feedback key={answer.questionId} answer={answer} number={i} cues={task.lesson.cues} disabled={busy} onSource={onSource} />)}
+    {answers.length === 1 && question && <p className="muted">{question.prompt}</p>}
     {!reviews.length ? <p className="empty">完成一次语境回忆后即可开始测验。</p> : question ? (
       <form onSubmit={event => {
         event.preventDefault();
         if (choice !== undefined) onAction({ kind: 'answer', question_id: question.id, choice });
       }}>
+        {recallCue && !recallCue.text.toLowerCase().includes(answerWord.toLowerCase()) && <blockquote lang="en">{recallCue.text}</blockquote>}
         <fieldset disabled={busy}><legend>{question.prompt}</legend>
-          {question.options.map((option, index) => <label className="option" key={option}>
-            <input type="radio" name="choice" checked={choice === index} onChange={() => setSelected({ question: question.id, choice: index })} /> {option}
+          {question.options.map((option, index) => <label className="option" key={`${question.id}-${index}`}>
+            <input type="radio" name="choice" checked={choice === index} onChange={() => setSelected({ question: question.id, choice: index })} />
+            <span>{option.split('\n').map((line, at) => <span key={at} className={at ? 'option-meaning' : 'option-source'}>{line}</span>)}</span>
           </label>)}
         </fieldset>
         <button className="primary" disabled={choice === undefined || busy}>{answers.length ? '提交重试' : '提交答案'} <ArrowRight size={16} /></button>
@@ -182,15 +190,54 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
   onProgress: (state: Progress) => void; signOut: () => void; onLibrary: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selectedStep, setSelectedStep] = useState<CourseStep>();
   const video = useRef<HTMLVideoElement>(null);
   const practice = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const pending = useRef<{ action: Action; signature: string; requestId: string } | null>(null);
-  const locked = busy || Boolean(error && pending.current);
-  const { lesson, state } = task;
-  const step: CourseStep = selectedStep ?? (!state.saved ? 'watch' : !state.reviews.length ? 'recall' : 'quiz');
+  const locked = busy || loading || Boolean(error && pending.current);
+  const [loaded, setLoaded] = useState<Task | null>(task.state ? task : null);
+  const lesson = loaded?.lesson ?? task.lesson;
+  const state = loaded?.state;
+  const options = lesson.samples?.length ? lesson.samples : [lesson];
+  const selected = options.some(sample => sample.id === lesson.id) ? lesson : options[0];
+  const [choice, setChoice] = useState(selected.id);
+  const activeRef = useRef(selected.id);
+  const completed = useRef<string | null>(null);
+  const quiz = state?.question && lesson.questions?.find(question => question.id === state.question?.id);
+  const step: CourseStep = selectedStep ?? (!state?.saved ? 'watch' : !state.reviews.length ? 'recall' : 'quiz');
+
+  /** 只把对应任务的保存结果交给当前样例，旧任务不能覆盖新界面。 */
+  function onProgress(result: Task) {
+    if (result.lesson.id !== activeRef.current || !result.state) return;
+    setLoaded(result);
+    setChoice(result.lesson.id);
+  }
+
+  /** 切到目录内的另一份样例，选择随地址保留；个人记录只认服务端返回。 */
+  async function chooseSample(id: string) {
+    const previous = activeRef.current;
+    if (busy || loading || id === previous) return;
+    const cookie = `cuelearn_sample=${encodeURIComponent(id)}; Path=/api; SameSite=Strict`;
+    document.cookie = cookie;
+    setLoading(true); setError(''); pending.current = null; setSelectedStep(undefined);
+    try {
+      const result = await request<Task>('task');
+      if (!result.state) throw new ApiError(502, '服务器未返回样例练习，请刷新重试。');
+      const address = new URL(location.href);
+      address.hash = `sample=${encodeURIComponent(result.lesson.id.replace(/^sample:/, ''))}`;
+      history.replaceState(null, '', address);
+      activeRef.current = result.lesson.id;
+      setLoaded(result); setChoice(result.lesson.id); video.current?.pause();
+      completed.current = null;
+    } catch (cause) {
+      setChoice(previous);
+      if (cause instanceof ApiError && cause.status === 401) signOut();
+      else setError(message(cause));
+    } finally { setLoading(false); }
+  }
 
   /** 跳到当前练习区域，键盘操作也从该区域继续。 */
   function focusPractice() {
@@ -216,11 +263,16 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
     inFlight.current = true;
     setBusy(true);
     setError('');
+    const sendLessonId = activeRef.current;
     const signature = JSON.stringify(action);
+    if (retry && pending.current?.signature === signature) action = pending.current.action;
     if (!retry || pending.current?.signature !== signature) pending.current = { action, signature, requestId: crypto.randomUUID() };
     const requestId = pending.current!.requestId;
     try {
-      const result = await request<Progress>('task/events', 'POST', { ...action, request_id: requestId });
+      const result = await request<Task>('task/events', 'POST', { ...action, request_id: requestId });
+      if (result.lesson.id !== sendLessonId) throw new ApiError(409, '样例已切换，请回到当前样例重新提交。');
+      if (!result.state) throw new ApiError(502, '服务器未返回当前样例的进度，请刷新重试。');
+      if (report && pending.current?.requestId !== requestId) return;
       onProgress(result);
       pending.current = null;
       if (action.kind === 'save') video.current?.pause();
@@ -251,6 +303,7 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
     inFlight.current = true;
     setBusy(true);
     setError('');
+    const sendLessonId = activeRef.current;
     try {
       player.scrollIntoView({ block: 'nearest' });
       if (Math.abs(player.currentTime - cue.seconds) > 0.25) {
@@ -269,7 +322,12 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
       inFlight.current = false;
       setBusy(false);
     }
-    await record({ kind: 'source', cue_id: cue.id, ...(questionId ? { question_id: questionId } : {}) });
+    if (sendLessonId !== activeRef.current) {
+      setError('样例已切换，请回到当前样例重新点击出处。');
+      return;
+    }
+    if (pending.current) setError('上次保存遇到中断，请先处理上方提示。');
+    else await record({ kind: 'source', cue_id: cue.id, ...(questionId ? { question_id: questionId } : {}) });
   }
 
   /** 退出后清空留在页面中的账号进度。 */
@@ -278,11 +336,13 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
     catch (cause) { setError(message(cause)); }
   }
 
+  if (!state) return <div className="course-shell"><div className="wrap loading" role="status"><span className="load-mark"><Captions size={34} /></span><p>正在载入 {lesson.title}</p><button className="primary" onClick={onLibrary}><ArrowLeft size={16} /> 返回工作台</button></div></div>;
   return <div className="course-shell">
     <header className="topbar"><div className="wrap top-inner">
       <button type="button" className="text-button course-back" onClick={onLibrary}><ArrowLeft size={17} /> 返回工作台</button>
       <nav aria-label="课程演示导航"><button type="button" aria-current={!report ? 'page' : undefined} onClick={() => onRoute('#course')}>学习任务</button>
         <button type="button" aria-current={report ? 'page' : undefined} onClick={() => onRoute('#report')}>我的报告</button></nav>
+      <span className="top-word" aria-label="正在学习"><Sparkles size={13} /> {lesson.word}</span>
       <button type="button" className="text-button logout" disabled={locked} onClick={() => void logout()}><LogOut size={17} /> 退出</button>
     </div></header>
     {error && <div className="wrap notice error" role="alert">{error}
@@ -290,17 +350,20 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
     </div>}
     {report ? <Report state={state} cues={lesson.cues} onBack={() => onRoute('#course')} /> : <main className="wrap work">
       <div className="task-heading">
-        <p className="course-kicker">新手第一课</p>
+        <div><p className="course-kicker"><span>LEARNING DECK</span> / 语境训练</p><p className="task-deck">LISTEN / RECALL / CHECK</p></div>
         <h1>{lesson.title}</h1>
-        <p>听一段原声，试着猜出词义，再用一道题检验理解。</p>
+        {options.length > 1 && <label className="sample-choice"><span>选择原声</span><select value={choice} disabled={locked} onChange={event => void chooseSample(event.target.value)}>
+          {options.map(sample => <option key={sample.id} value={sample.id}>{sample.title}</option>)}</select></label>}
+        <div className="task-brief"><p>听一段原声，试着猜出词义，再用一道题检验理解。</p><span className="deck-total"><b>{state.answers.length + state.reviews.length + state.sources.length}</b> 条记录<br />已保存至当前任务</span></div>
       </div>
       <CourseSteps state={state} current={step} onStep={value => {
         setSelectedStep(value);
         focusPractice();
       }} />
+      {loading && <div className="notice loading-note" role="status">正在载入所选原声…</div>}
       <div className="task-grid">
         <section className="media panel course-video">
-          <video ref={video} controls playsInline preload="metadata" src={lesson.video} poster={lesson.poster} aria-label="context 视频语境课">
+          <video ref={video} controls playsInline preload="metadata" src={lesson.video} poster={lesson.poster} aria-label={lesson.word + ' 示例课'}>
             <track default kind="captions" srcLang="en" label="English" src={lesson.captions} />
           </video>
           <div className="transcript">
@@ -313,9 +376,11 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
           </div>
         </section>
         <div className="course-practice" ref={practice} tabIndex={-1} role="region" aria-labelledby="practice-title">
+          <div className="practice-rubric"><span>PRACTICE MODULE</span><b>{step === 'watch' ? '01' : step === 'recall' ? '02' : '03'} / 03</b></div>
           {step === 'watch' ? <section className="panel lesson-watch">
             <div className="panel-title"><Play size={19} /><h2 id="practice-title">先听一句原声</h2></div>
-            <p>听到 <strong lang="en">{lesson.word}</strong> 时，留意前后的词。也可以先读视频下方的字幕。</p>
+            <p>听到 <strong lang="en">{lesson.word}</strong> 时，留意前后的词。也可以先读视频下方的字幕。
+              {Boolean(quiz?.prompt) && <><br /><strong>题目：</strong>{quiz?.prompt}</>}</p>
             <div className="lesson-watch-actions">
               <button type="button" className="secondary" onClick={() => void playLesson()}><Play size={17} /> 播放示例</button>
               {state.saved ?
@@ -326,9 +391,9 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
             </div>
             <small>{state.saved ? '原句已收藏。' : '收藏后就可以练习回忆词义。'}</small>
           </section> : step === 'recall' ?
-            <Recall key={state.reviews.length} task={task} busy={locked}
+            <Recall key={state.reviews.length} task={{ ...task, lesson, state }} busy={locked}
               onRate={(rating, duration_ms) => void record({ kind: 'review', rating, duration_ms })} /> :
-            <Quiz task={task} busy={locked} onAction={action => void record(action)}
+            <Quiz key={`${lesson.id}-${state.answers.length}`} task={{ ...task, lesson, state: { ...state, question: state.question && { ...state.question, ...(lesson.questions?.find(question => question.id === state.question?.id) ?? {}) } } }} busy={locked} onAction={action => void record(action)}
               onSource={(cue, question) => void source(cue, question)} onReport={() => onRoute('#report')} />}
         </div>
       </div>
@@ -376,13 +441,20 @@ function App() {
   </main>;
   if (!task) return <AccountPage onLogin={setTask} />;
   const course = hash === '#course' || hash === '#report';
+  const hashSample = hash.startsWith('#sample=') ? decodeURIComponent(hash.slice('#sample='.length)) : '';
+  const progress = task.state;
+  const onCourse = task.lesson.samples?.find(sample => sample.id === task.lesson.id) ?? task.lesson.samples?.[0] ?? task.lesson;
   return <>
     <div hidden={course}><MediaLibrary key={task.browserProfile} profile={task.browserProfile} lesson={task.lesson}
-      startLabel={courseComplete(task.state) ? '查看第一课报告' : task.state.saved ? '继续第一课' : '开始第一课'}
-      onStart={() => navigate(courseComplete(task.state) ? '#report' : '#course')}
-      visible={!course} onCourse={() => navigate('#course')} onSignOut={() => setTask(null)} /></div>
-    {course && <Workspace task={task} report={hash === '#report'} onRoute={navigate}
-      onProgress={state => setTask(previous => previous && { ...previous, state })}
+      startLabel={progress && courseComplete(progress) ? '查看本课报告' : progress?.saved ? '继续语境训练' : '开始语境训练'}
+      onStart={() => navigate(progress && courseComplete(progress) ? '#report' : '#course')}
+      visible={!course} onCourse={id => {
+        if (id && id !== onCourse.id) document.cookie = `cuelearn_sample=${encodeURIComponent(id)}; Path=/api; SameSite=Strict`;
+        const next = (task.lesson.samples ?? [task.lesson]).find(sample => sample.id === id);
+        navigate(next ? `#sample=${encodeURIComponent(next.id)}` : '#course');
+      }} onSignOut={() => setTask(null)} /></div>
+    {course && <Workspace key={hashSample} task={hashSample ? { ...task, lesson: onCourse.samples ?? [onCourse] } : task} report={hash === '#report'} onRoute={navigate}
+      onProgress={result => setTask(result)}
       signOut={() => setTask(null)} onLibrary={() => navigate('')} />}
   </>;
 }
