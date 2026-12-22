@@ -28,14 +28,15 @@ async function withMediaInput<T>(file: Blob, signal: AbortSignal, process: (engi
 }
 
 /** 在浏览器的独立 Worker 中输出兼容 MP4，媒体内容不经过服务器。 */
-export function convertToMp4(file: File, range: ClipRange, signal: AbortSignal, onReady: () => void) {
+export function convertToMp4(file: File, range: ClipRange, signal: AbortSignal, onReady: () => void, compatiblePreview = false) {
   return withMediaInput(file, signal, async engine => {
     onReady();
     const status = await engine.exec([
       '-ss', String(range.start), '-i', 'input',
       ...(range.end === undefined ? [] : ['-t', String(range.end - range.start)]),
       '-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'ultrafast',
-      '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-pix_fmt', 'yuv420p',
+      '-vf', compatiblePreview ? "scale=-2:'trunc(min(ih,720)/2)*2'" : 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+      ...(compatiblePreview ? ['-fpsmax', '30'] : []), '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-movflags', '+faststart', 'output.mp4',
     ], 240_000);
     if (status !== 0) throw new Error('处理失败。请确认媒体可解码、时间范围正确，或试着选一个更短的片段。');
@@ -45,10 +46,10 @@ export function convertToMp4(file: File, range: ClipRange, signal: AbortSignal, 
   });
 }
 
-/** 按三分钟切分单声道音轨，逐段交给转录服务并释放临时输出。 */
+/** 按三十秒切分单声道音轨，逐段交给转录服务并释放临时输出。 */
 export function extractSpeech(file: Blob, duration: number, signal: AbortSignal,
   upload: (audio: Blob, offset: number, length: number, step: number, total: number) => Promise<void>) {
-  const segment = 180;
+  const segment = 30;
   const total = Math.ceil(duration / segment);
   return withMediaInput(file, signal, async engine => {
     for (let part = 0; part < total; part++) {

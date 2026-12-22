@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Headphones, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
-import { activeSubtitle, mediaTime, readSubtitles, subtitleAccept } from './files';
+import { activeSubtitle, mediaTime, readSubtitles } from './files';
 import type { BrowserMedia, CaptionCorrection } from './files';
 import { LearningCue } from './learning';
 import { playbackSpeeds } from './tools';
@@ -24,9 +24,11 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const subtitlePicker = useRef<HTMLInputElement>(null);
   const activeRow = useRef<HTMLButtonElement>(null);
   const [src, setSrc] = useState('');
+  const [preview, setPreview] = useState<Blob>();
+  const repair = useRef<AbortController>(null);
+  const [repairing, setRepairing] = useState(false);
   const [time, setTime] = useState(startAt);
   const [duration, setDuration] = useState(0);
   const [frame, setFrame] = useState<{ width: number; height: number }>();
@@ -37,7 +39,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   const [speed, setSpeed] = useState(preferences.speed);
   const [captionMode, setCaptionMode] = useState(preferences.captions);
   const [follow, setFollow] = useState(preferences.follow);
-  const [tracks, setTracks] = useState(media.subtitles);
+  const tracks = media.subtitles;
   const [track, setTrack] = useState<File | 'ai' | undefined>(media.generatedCues ? 'ai' : media.subtitles[0]);
   const [fileLines, setFileLines] = useState<SrtLine[]>([]);
   const [showAI, setShowAI] = useState(false);
@@ -51,10 +53,12 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
 
   useEffect(() => {
     if (!media.file) return;
-    const url = URL.createObjectURL(media.file);
+    const url = URL.createObjectURL(preview ?? media.file);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [media.file]);
+  }, [media.file, preview]);
+
+  useEffect(() => () => repair.current?.abort(), []);
 
   useEffect(() => {
     if (!track || track === 'ai') return;
@@ -170,6 +174,28 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
     event.preventDefault();
   }
 
+  /** 只有原文件解码失败才生成兼容预览，原素材保留在本机。 */
+  async function fixPlayback() {
+    if (repair.current) return;
+    const message = '浏览器无法播放该文件。请核对媒体编码或改用 H.264/AAC 的 MP4。';
+    if (!media.file || media.audio || preview) { setScreenError(message); return; }
+    const controller = new AbortController();
+    repair.current = controller;
+    setRepairing(true);
+    setScreenError('');
+    try {
+      const { convertToMp4 } = await import('./processing-engine');
+      const output = await convertToMp4(media.file, { start: 0 }, controller.signal, () => {}, true);
+      controller.signal.throwIfAborted();
+      setPreview(output);
+    } catch (cause) {
+      if (!controller.signal.aborted) setScreenError(cause instanceof Error ? cause.message : message);
+    } finally {
+      repair.current = null;
+      if (!controller.signal.aborted) setRepairing(false);
+    }
+  }
+
   return <section className="browser-player" onKeyDown={shortcut} aria-label="播放器">
     <header className="browser-player-bar">
       <button className="media-command player-back" type="button" onClick={onBack}><ArrowLeft size={17} /> 返回媒体库</button>
@@ -189,7 +215,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
           <video ref={video} src={media.sample ?? (src || undefined)} poster={media.poster} playsInline preload="metadata"
             className={audioOnly ? 'browser-audio-media' : undefined} aria-label={media.title}
             onClick={toggle}
-            onError={() => setScreenError('浏览器无法解码此文件。如果能在本机播放器看到画面，请尝试转成 H.264 视频、AAC 音频的 MP4。')}
+            onError={() => void fixPlayback()}
             onLoadedMetadata={event => {
               const player = event.currentTarget;
               setFrame({ width: player.videoWidth, height: player.videoHeight });
@@ -214,9 +240,10 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             onVolumeChange={event => { setMute(event.currentTarget.muted); setVolume(event.currentTarget.volume); }} />
           {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label={audioOnly ? "播放音频" : "播放视频"}><Play size={27} fill="currentColor" /></button>}
         </div>
+        {repairing && <p className="browser-track-status" role="status">原编码无法直接播放，正在生成兼容预览…</p>}
         {screenError && <p role="alert" className="media-alert">{screenError}</p>}
         {!clip && frame && !screenError && <p className="browser-track-status" role="status">
-          {frame.width ? `视频轨　${frame.width} × ${frame.height} · 原文件播放`
+          {frame.width ? `视频轨　${frame.width} × ${frame.height} · ${preview ? '兼容预览' : '原文件播放'}`
             : media.audio ? '当前文件以音频播放。要显示画面，请打开带视频轨的原版文件。'
             : '浏览器未读到可播放的视频轨。若文件确实有画面，请尝试转换编码。'}
         </p>}
@@ -256,7 +283,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
         {!clip && captionMode !== 'off' && <div className="browser-current-cue">
           {current ? <LearningCue key={active} media={media} line={current} english={captionMode !== 'zh'} chinese={captionMode !== 'en'}
             onSelectWord={() => video.current?.pause()} /> :
-            <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '添加外挂字幕即可逐句学习'}</p>}
+            <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '语音识别完成后会自动显示字幕'}</p>}
         </div>}
       </div>
       {clip && <ListeningPanel clip={clip} context={lines.slice(Math.max(0, active - 2), active + 3)} replay={rate => replay(clip, rate)} resume={resumeLesson} />}
@@ -265,13 +292,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
           <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2>
             {lines.length > 0 && <span className="browser-subtitle-count">{lines.length} 句</span>}
           </div>
-          <button className="media-icon" type="button" onClick={() => subtitlePicker.current?.click()}
-            title="添加外挂字幕" aria-label="添加外挂字幕"><FilePlus2 size={18} /></button>
-          <input ref={subtitlePicker} type="file" accept={subtitleAccept} hidden onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) { setTracks(previous => [...previous, file]); setTrack(file); setLoop(undefined); }
-          }} />
+
         </div>
         <div className="browser-subtitle-tools">
           {(tracks.length > 1 || media.generatedCues) && <select value={track === 'ai' ? 'ai' : track ? tracks.indexOf(track) : 'sample'} aria-label="字幕文件" onChange={event => {
@@ -299,7 +320,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
         {lines.length > 0 && <p className="browser-subtitle-help">
           点击一行字幕跳到原声。{captionMode !== 'zh' && captionMode !== 'off' && '点击视频下方的英文单词可以查词。'}
         </p>}
-        {showAI && visible && <SubtitleAI media={media} lines={lines} duration={duration} active={active} onApply={(result, transcript, corrections) => {
+        {(media.file || showAI) && <SubtitleAI media={media} lines={lines} duration={duration} active={active}
+          auto={Boolean(media.file && !media.generatedCues && !media.subtitles.length)} expanded={showAI && visible} onApply={(result, transcript, corrections) => {
           onGenerated(result, transcript, corrections);
           setTrack('ai');
           setError('');
@@ -314,9 +336,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
               {captionMode !== 'en' && line.contentZh && <small>{line.contentZh}</small>}
             </span>
           </button>)}
-        </div> : <div className="browser-no-cues"><Captions size={26} /><strong>想逐句查词？</strong>
-          <p>打开与音视频对应的 SRT、VTT 或 ASS 文件，就能点着台词回放，也能在英文字幕里查词。</p>
-          <button className="media-command" type="button" onClick={() => subtitlePicker.current?.click()}>打开 SRT / VTT / ASS</button></div>}
+        </div> : <div className="browser-no-cues"><Captions size={26} /><strong>自动字幕</strong>
+          <p>打开单个媒体文件即可识别语音。字幕生成期间可以正常播放和重听。</p></div>}
       </aside>
     </div>
   </section>;

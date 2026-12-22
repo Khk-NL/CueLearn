@@ -46,9 +46,9 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
     </section>}
     <div className="library-options">
       <details className="library-option">
-        <summary><FolderOpen size={20} /> 导入媒体与字幕 <ChevronDown size={16} /></summary>
+        <summary><FolderOpen size={20} /> 打开媒体文件夹 <ChevronDown size={16} /></summary>
         <div className="library-option-content">
-          <p>可以一起选择视频、音频和对应的 SRT、VTT 或 ASS 字幕。文件也可以直接拖进页面，视频在本机播放。</p>
+          <p>支持 MP4、WebM、MOV、MKV 和 M4A 等格式。视频在本机播放，音轨片段发给语音识别服务，字幕会自动添加。</p>
           <button type="button" className="media-command" onClick={onFolder}><FolderOpen size={16} /> 打开文件夹</button>
         </div>
       </details>

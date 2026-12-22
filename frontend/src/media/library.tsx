@@ -190,7 +190,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
       event.preventDefault();
       void importFiles(Array.from(event.dataTransfer.files));
     }}>
-    <input type="file" ref={filesPicker} multiple hidden accept={mediaAccept} aria-label="选择媒体和字幕" onChange={event => {
+    <input type="file" ref={filesPicker} multiple hidden accept={mediaAccept} aria-label="选择视频或音频" onChange={event => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = '';
       void importFiles(files);

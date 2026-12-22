@@ -5,7 +5,7 @@ import type { SrtLine } from '@/common/utils/subtitle/types';
 const mediaExtensions = /\.(mp4|m4v|mov|webm|mkv|ogv|mp3|m4a|wav|ogg|oga|opus|flac|aac)$/i;
 const audioExtensions = /\.(mp3|m4a|wav|ogg|oga|opus|flac|aac)$/i;
 const subtitleExtensions = /\.(srt|vtt|ass|ssa)$/i;
-export const mediaAccept = 'video/*,audio/*,.mkv,.srt,.vtt,.ass,.ssa';
+export const mediaAccept = 'video/*,audio/*,.mp4,.m4v,.mov,.webm,.mkv,.ogv,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac';
 export const subtitleAccept = '.srt,.vtt,.ass,.ssa';
 
 /** 校对只修改文字，索引始终对应原始字幕的顺序。 */

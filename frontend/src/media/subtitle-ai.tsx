@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Download, Languages, Mic, Sparkles } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { serializeSrt } from '@/common/utils/subtitle/serializer';
@@ -13,16 +13,19 @@ export type AIStatus = { chat: boolean; transcription: boolean; correction: bool
 type Explanation = { text: string; meaning: string; grammar: string; phrases: string[] };
 
 /** 播放器中的字幕 AI 操作，任务离开当前视频时取消。 */
-export function SubtitleAI({ media, duration, lines, active, onApply }: {
+export function SubtitleAI({ media, duration, lines, active, onApply, auto, expanded }: {
   media: BrowserMedia;
   duration: number;
   lines: SrtLine[];
   active: number;
+  auto: boolean;
+  expanded: boolean;
   onApply: (result: SrtLine[], transcript?: SrtLine[], corrections?: CaptionCorrection[]) => void;
 }) {
   const [status, setStatus] = useState<AIStatus>();
   const [autoCheck, setAutoCheck] = useState(true);
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState('auto');
+  const startedAutomatically = useRef(false);
   const [target, setTarget] = useState<'zh' | 'en'>('zh');
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
@@ -102,6 +105,7 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
           output.push({ index: output.length, start: offset + line.start, end: offset + line.end,
             contentEn: chinese ? '' : line.text, contentZh: chinese ? line.text : '' });
         }
+        if (output.length) onApply([...output], [...output]);
       });
       signal.throwIfAborted();
       if (!output.length) throw new Error('这段音轨没有识别出语音。');
@@ -114,6 +118,13 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
       setMessage(`已生成 ${output.length} 条字幕。`);
     });
   }
+
+  const startAutomatically = useEffectEvent(transcribe);
+  useEffect(() => {
+    if (!auto || !duration || !status?.transcription || startedAutomatically.current) return;
+    startedAutomatically.current = true;
+    startAutomatically();
+  }, [auto, duration, status?.transcription]);
 
   /** 按时间轴映射译文，成功后一次性显示双语字幕。 */
   function translate() {
@@ -158,6 +169,15 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
   }
 
   const busy = Boolean(progress);
+  if (!expanded) return <div className="media-ai-panel">
+    {progress ? <><p role="status">{progress}</p><button type="button" className="media-command"
+      onClick={() => operation.current?.abort()}>取消转录</button></>
+      : error ? <><p role="alert">{error}</p><button type="button" className="media-command"
+        disabled={!duration || !status?.transcription} onClick={transcribe}>重试语音识别</button></>
+      : message ? <p role="status">{message}</p>
+      : status && !status.transcription ? <p role="status">语音识别服务暂不可用。</p>
+      : <p role="status">正在准备自动字幕…</p>}
+  </div>;
   return <div className="media-ai-panel">
     {status && !status.transcription && <p className="muted">转录服务待配置。</p>}
     {status && !status.chat && <p className="muted">翻译与讲解服务待配置。</p>}
