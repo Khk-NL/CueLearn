@@ -22,7 +22,7 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
       <div className="library-intro">
         <p className="library-kicker"><GraduationCap size={19} /> 原声精听与词汇复习</p>
         <h1 id="library-title">在视频里学英语</h1>
-        <p>听到没跟上的一句，点「听懂这一句」慢听、试写、核对。遇到生词可以连同原声一起收藏。</p>
+        <p>听到没跟上的一句，点「听懂这一句」慢听、选词、排词。遇到生词可以连同原声一起收藏。</p>
         <div className="library-actions">
           <button type="button" className="media-command guide-start" onClick={onFiles}><FileVideo size={18} /> 打开视频或音频</button>
           <button type="button" className="media-command guide-import" onClick={onReview}><BookOpen size={18} /> 到期复习</button>

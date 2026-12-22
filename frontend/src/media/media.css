@@ -368,7 +368,6 @@
 }
 .listen-panel h2, .listen-panel p { margin: 0; }
 .listen-panel p, .listen-panel small { color: #604d30; line-height: 1.6; }
-.listen-panel textarea { width: 100%; resize: vertical; line-height: 1.55; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid #d9bd79; }
 .listen-result { background: #fff7da; padding: 12px; border-radius: 8px; line-height: 1.65; }
 .listen-panel .media-command { flex: 1 0 auto; }
 .listen-panel > .media-command { flex: none; }
@@ -379,3 +378,8 @@
 .media-corrections .media-ai-actions { margin-top: 8px; }
 
 .browser-track-status { margin: 0; padding: 7px 14px; font-size: .83rem; color: #604d30; background: #fff7da; }
+.listen-modes, .listen-tiles { display: flex; flex-wrap: wrap; gap: 7px; }
+.listen-panel .listen-tiles button, .listen-panel .listen-modes button { flex: 0 1 auto; }
+.listen-panel button[aria-pressed="true"] { background: #ffe495; border-color: #9c6f0b; color: #251b0b; }
+.listen-answer { min-height: 46px; padding: 8px; border: 1px dashed #bd9d51; border-radius: 8px; background: #fffcf2; }
+.listen-panel .listen-prompt { padding: 10px; background: #fff7da; color: #251b0b; border-radius: 8px; }

@@ -7,63 +7,8 @@ import { LearningCue } from './learning';
 import { playbackSpeeds } from './tools';
 import type { PlayerPreferences } from './tools';
 import { SubtitleAI } from './subtitle-ai';
-
-/** 练习片段和原播放位置均以秒计，重听不改写观看进度。 */
-interface ListeningClip {
-  start: number;
-  end: number;
-  resume: number;
-  line?: SrtLine;
-}
-
-/** 忽略大小写及标点，只比较听出的词与顺序。 */
-function words(text: string) {
-  return text.toLowerCase().replaceAll('’', "'").match(/[a-z0-9]+(?:['’][a-z]+)*/g) ?? [];
-}
-
-/** 本轮听写只在播放器中保留，离开练习后清空。 */
-function ListeningPanel({ clip, replay, resume }: {
-  clip: ListeningClip;
-  replay: (speed: number) => void;
-  resume: () => void;
-}) {
-  const [draft, setDraft] = useState('');
-  const [hint, setHint] = useState(false);
-  const [check, setCheck] = useState(false);
-  const original = clip.line?.contentEn ?? '';
-  const answer = words(original);
-  const heard = words(draft);
-  const missing = answer.find((word, index) => word !== heard[index]);
-  return <aside className="listen-panel" aria-label="听写练习">
-    <small>{mediaTime(clip.start)} 至 {mediaTime(clip.end)}</small>
-    <h2>听懂这一句</h2>
-    <p>先听原声，写下你能听清的部分。没把握的地方可以留空。</p>
-    <div className="listen-actions">
-      <button type="button" className="media-command" onClick={() => replay(1)}>再听一次</button>
-      <button type="button" className="media-command" onClick={() => replay(.75)}>慢听 0.75×</button>
-    </div>
-    <textarea aria-label="听写内容" placeholder="写下听到的英文…" rows={4} value={draft}
-      onChange={event => { setDraft(event.target.value); setCheck(false); }} />
-    {answer.length > 0 ? <>
-      {hint && !check && <p lang="en">{answer.map(word => word[0] + '·'.repeat(word.length - 1)).join(' ')}</p>}
-      <div className="listen-actions">
-        {!hint && !check && <button type="button" className="media-command" onClick={() => setHint(true)}>首字母提示</button>}
-        <button type="button" className="media-command" onClick={() => setCheck(!check)}>{check ? '收起原文' : '对照原文'}</button>
-      </div>
-      {check && <div className="listen-result" role="status">
-        <strong lang="en">{original}</strong>
-        {clip.line?.contentZh && <p>{clip.line.contentZh}</p>}
-        <p>{!heard.length ? '跟读一遍，再收起原文试写。' : missing ? '从 “' + missing + '” 开始有差异。慢听一次，注意它和前后词的连读。'
-          : heard.length > answer.length ? '原句到这里就结束了，检查末尾多写的词。' : '词和顺序都对了！试着用自己的话说说这句的意思。'}</p>
-      </div>}
-    </> : <>
-      <button type="button" className="media-command" onClick={() => { setCheck(true); replay(.75); }}>自我检查</button>
-      {check && <p className="listen-result" role="status">这段没有英文字幕。跟着慢速原声逐词核对，补上漏听的小词，再用一句话概括意思。</p>}
-    </>}
-    <button type="button" className="media-command listen-primary" onClick={resume}>继续播放</button>
-    <small>回到 {mediaTime(clip.resume)}，本次听写不会保存。</small>
-  </aside>;
-}
+import { ListeningPanel } from './listening-panel';
+import type { ListeningClip } from './listening-panel';
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
 export function BrowserPlayer({ media, startAt, visible, preferences, onBack, onOpen, onPosition, onGenerated, onNotebook }: {
@@ -306,7 +251,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
           <button type="button" className="media-command listen-primary" disabled={!duration} onClick={study}>
             <Headphones size={17} /> 听懂这一句
           </button>
-          <span>{current ? '先听写，再对照字幕。' : '随时截取刚听过的片段，放慢听、试着写。'}</span>
+          <span>{current ? '听原声，选词或排词，再核对字幕。' : '可以放慢重听刚刚播放的片段。'}</span>
         </div>}
         {!clip && captionMode !== 'off' && <div className="browser-current-cue">
           {current ? <LearningCue key={active} media={media} line={current} english={captionMode !== 'zh'} chinese={captionMode !== 'en'}
@@ -314,7 +259,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '添加外挂字幕即可逐句学习'}</p>}
         </div>}
       </div>
-      {clip && <ListeningPanel clip={clip} replay={rate => replay(clip, rate)} resume={resumeLesson} />}
+      {clip && <ListeningPanel clip={clip} context={lines.slice(Math.max(0, active - 2), active + 3)} replay={rate => replay(clip, rate)} resume={resumeLesson} />}
       <aside hidden={Boolean(clip)} className="browser-transcript" aria-label="字幕列表">
         <div className="browser-subtitle-bar">
           <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2>
