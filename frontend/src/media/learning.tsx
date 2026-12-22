@@ -122,7 +122,7 @@ export function LearningCue({ media, line, english, chinese, onSelectWord }: {
         onClick={() => void save('moment')}><Star size={19} /></button>
     </div>
     {word && <div className="browser-definition">
-      <header><div><b lang="en">{definition?.word ?? word}</b>{definition?.phonetic && <small> /{definition.phonetic}/</small>}</div>
+      <header><div><b lang="en">{definition && definition.word.toLowerCase() !== word ? word + ' → ' + definition.word : word}</b>{definition?.phonetic && <small> /{definition.phonetic}/</small>}</div>
         <button className="media-icon" type="button" aria-label="关闭词典" onClick={() => setWord('')}><X size={17} /></button></header>
       {definition ? <ul>{definition.meanings.map((meaning, index) => <li key={index}>{meaning}</li>)}</ul> :
         <p role={lookupError ? 'alert' : 'status'}>{lookupError || '正在查询词典…'}</p>}

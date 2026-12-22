@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Headphones, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ListChecks, Headphones, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { activeSubtitle, mediaTime, parseVtt, readSubtitles } from './files';
 import type { BrowserMedia, CaptionCorrection } from './files';
@@ -11,7 +11,8 @@ import { ListeningPanel } from './listening-panel';
 import type { ListeningClip } from './listening-panel';
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
-export function BrowserPlayer({ media, startAt, visible, preferences, onBack, onOpen, onPosition, onGenerated, onNotebook }: {
+export function BrowserPlayer({ profile, media, startAt, visible, preferences, onBack, onOpen, onPosition, onGenerated, onNotebook }: {
+  profile: string;
   media: BrowserMedia;
   startAt: number;
   visible: boolean;
@@ -113,13 +114,16 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
     void player.play().catch(() => setScreenError('重听中断，请点“再听一次”。'));
   }
 
-  /** 无字幕时截取刚听过的八秒，开头不足一秒则从头试听。 */
-  function study() {
+  const questions = useMemo(() => lines.filter(line => line.start < duration && /[a-z]/i.test(line.contentEn)), [lines, duration]);
+  const nextQuestion = clip && questions.find(line => !clip.line || line.start > clip.line.start);
+
+  /** 字幕间隙先练下一句，片尾练最后一句；连续答题保留进入前的播放位置。 */
+  function study(target?: SrtLine) {
     const player = video.current;
     if (!player || !duration) return;
     if (document.fullscreenElement === stage.current) void document.exitFullscreen();
-    const resume = player.currentTime;
-    const line = lines[activeSubtitle(lines, resume)];
+    const resume = clip?.resume ?? player.currentTime;
+    const line = target ?? questions.find(item => item.end > resume) ?? questions.at(-1);
     const part = { line, resume, start: line?.start ?? Math.max(0, resume - 8),
       end: Math.min(duration, line?.end ?? (resume < 1 ? 8 : resume)) };
     setLoop(undefined);
@@ -222,9 +226,15 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
       <h1 title={media.name}>{media.title}</h1>
       <button className="media-command" type="button" onClick={onOpen}><FilePlus2 size={16} /> 打开文件</button>
     </header>
+    {!clip && <div className="quiz-strip">
+      <button type="button" className="media-command listen-primary" disabled={!questions.length} onClick={() => study()}>
+        <ListChecks size={19} /> 开始答题
+      </button>
+      <span>{questions.length ? '选词填空 · 词块排序' : '有英文字幕后即可答题'}</span>
+    </div>}
     <div className="browser-player-grid">
       <div className="browser-stage" ref={stage} tabIndex={0} aria-label="播放与字幕控制">
-        <div className="browser-screen">
+        <div className={clip?.line ? "browser-screen quiz-mask" : "browser-screen"}>
           {audioOnly && <div className="browser-audio" aria-hidden="true">
             <span><Music2 size={17} /> {clip ? '单句精听' : '音频学习'}</span>
             <strong>{clip ? (paused ? '听到了哪些词？' : '专心听这一段') :
@@ -258,6 +268,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             }}
             onSeeked={event => { if (!clip) onPosition(event.currentTarget.currentTime); }}
             onVolumeChange={event => { setMute(event.currentTarget.muted); setVolume(event.currentTarget.volume); }} />
+          {clip?.line && !audioOnly && <span className="quiz-mask-note">听力答题中，暂时模糊画面以隐藏字幕</span>}
           {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label={audioOnly ? "播放音频" : "播放视频"}><Play size={27} fill="currentColor" /></button>}
         </div>
         {repairing && <p className="browser-track-status" role="status">原编码无法直接播放，正在生成兼容预览…</p>}
@@ -295,10 +306,10 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
           </div>
         </div>}
         {!clip && <div className="listen-entry">
-          <button type="button" className="media-command listen-primary" disabled={!duration} onClick={study}>
+          <button type="button" className="media-command listen-primary" disabled={!duration} onClick={() => study()}>
             <Headphones size={17} /> 听懂这一句
           </button>
-          <span>{current ? '听原声，选词或排词，再核对字幕。' : '可以放慢重听刚刚播放的片段。'}</span>
+          <span>{questions.length ? '听原声，选词或排词，再核对字幕。' : '可以放慢重听刚刚播放的片段。'}</span>
         </div>}
         {!clip && captionMode !== 'off' && <div className="browser-current-cue">
           {current ? <LearningCue key={active} media={media} line={current} english={captionMode !== 'zh'} chinese={captionMode !== 'en'}
@@ -306,7 +317,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '语音识别完成后会自动显示字幕'}</p>}
         </div>}
       </div>
-      {clip && <ListeningPanel clip={clip} context={lines.slice(Math.max(0, active - 2), active + 3)} replay={rate => replay(clip, rate)} resume={resumeLesson} />}
+      {clip && <ListeningPanel key={clip.line?.start ?? 'replay'} clip={clip} context={questions}
+        replay={rate => replay(clip, rate)} resume={resumeLesson} next={nextQuestion && (() => study(nextQuestion))} />}
       <aside hidden={Boolean(clip)} className="browser-transcript" aria-label="字幕列表">
         <div className="browser-subtitle-bar">
           <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2>
@@ -340,7 +352,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
         {lines.length > 0 && <p className="browser-subtitle-help">
           点击一行字幕跳到原声。{captionMode !== 'zh' && captionMode !== 'off' && '点击视频下方的英文单词可以查词。'}
         </p>}
-        {(media.file || showAI) && <SubtitleAI media={media} lines={lines} duration={duration} active={active}
+        {(media.file || showAI) && <SubtitleAI profile={profile} media={media} lines={lines} duration={duration} active={active}
           auto={Boolean(media.file && !media.generatedCues && !media.subtitles.length)} expanded={showAI && visible} onApply={(result, transcript, corrections) => {
           onGenerated(result, transcript, corrections);
           setTrack('ai');

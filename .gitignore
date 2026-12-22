@@ -120,3 +120,9 @@ learn.db-shm
 __pycache__/
 .pytest_cache/
 .venv/
+
+/resources/samples/*/clip.mp4
+/resources/samples/*/cover.jpg
+/resources/samples/ted-to-dont/
+/resources/samples/fish-oxygen/
+/resources/samples/answers.sqlite

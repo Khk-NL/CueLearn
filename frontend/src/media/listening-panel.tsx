@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
+import './practice.css';
 import { mediaTime } from './files';
 
 /** 精听片段与原播放位置的单位为秒。 */
@@ -8,6 +9,11 @@ export interface ListeningClip {
   end: number;
   resume: number;
   line?: SrtLine;
+}
+
+/** 内置视频可能把译文接在英文后面，避免把译文中的数字、缩写混进题目。 */
+function english(text: string) {
+  return text.split(/\p{Script=Han}/u, 1)[0].trim();
 }
 
 /** 用于题目匹配，保留缩写和连字符组成的词。 */
@@ -35,7 +41,7 @@ function makeExercise(original: string, context: SrtLine[]) {
   const key = sentence[focus] ?? '';
   const normalize = (word: string) => word.toLowerCase();
   const unique = new Set(sentence.map(normalize));
-  const distractors = words(context.map(line => line.contentEn).join(' ') + ' remember listen around usually because important different')
+  const distractors = words(context.map(line => english(line.contentEn)).join(' ') + ' remember listen around usually because important different')
     .filter(word => {
       const normalized = normalize(word);
       if (unique.has(normalized)) return false;
@@ -58,13 +64,20 @@ function makeExercise(original: string, context: SrtLine[]) {
 }
 
 /** 在播放器内完成一轮点选练习，作答仅留在当前面板。 */
-export function ListeningPanel({ clip, context, replay, resume }: {
+export function ListeningPanel({ clip, context, replay, resume, next }: {
   clip: ListeningClip;
   context: SrtLine[];
   replay: (speed: number) => void;
   resume: () => void;
+  next?: () => void;
 }) {
-  const original = clip.line?.contentEn ?? '';
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+  const original = english(clip.line?.contentEn ?? '');
+  const translation = clip.line?.contentZh || clip.line?.contentEn.slice(original.length).trim();
   const [exercise] = useState(() => makeExercise(original, context));
   const [mode, setMode] = useState<'choice' | 'order'>('choice');
   const [choice, setChoice] = useState('');
@@ -89,9 +102,9 @@ export function ListeningPanel({ clip, context, replay, resume }: {
     setResult(correct ? 'correct' : 'retry');
   }
 
-  return <aside className="listen-panel" aria-label="精听练习">
+  return <aside ref={panel} tabIndex={-1} className="listen-panel" aria-label="精听练习">
     <small>{mediaTime(clip.start)} 至 {mediaTime(clip.end)}</small>
-    <h2>听懂这一句</h2>
+    <h2>{exercise.key ? '听力答题' : '原声重听'}</h2>
     <div className="listen-actions">
       <button type="button" className="media-command" onClick={() => replay(1)}>再听一次</button>
       <button type="button" className="media-command" onClick={() => replay(.75)}>慢听 0.75×</button>
@@ -107,7 +120,7 @@ export function ListeningPanel({ clip, context, replay, resume }: {
         <p className="listen-prompt" lang="en">{exercise.prompt}</p>
         <div className="listen-tiles" role="group" aria-label="候选词">
           {exercise.options.map(word => <button type="button" className="media-command" key={word} lang="en"
-            aria-pressed={choice === word} onClick={() => { setChoice(word); setResult(undefined); }}>{word}</button>)}
+            aria-pressed={choice === word} onClick={() => { setChoice(word); setResult(word === exercise.key ? 'correct' : 'retry'); }}>{word}</button>)}
         </div>
       </> : <>
         <p>{exercise.completeSentence ? '按听到的顺序拼出这一句。' : '按听到的顺序拼出这句中的一小段。'}</p>
@@ -134,13 +147,16 @@ export function ListeningPanel({ clip, context, replay, resume }: {
         (mode === 'choice' ? '选对了。' : '顺序对了。') :
         (mode === 'choice' ? '再听一次空格前后的发音，换一个词试试。' : '有词块放错了位置。可以慢听后再调顺序。')}</p>}
       {revealed && <div className="listen-result"><strong lang="en">{original}</strong>
-        {clip.line?.contentZh && <p>{clip.line.contentZh}</p>}</div>}
+        {translation && <p>{translation}</p>}</div>}
     </> : <>
-      <p>这段还没有英文字幕。可以先重听，添加英文字幕后就能选词或排序。</p>
+      <p>当前片段还没有英文字幕。可以先听原声，字幕生成后再开始答题。</p>
       <button type="button" className="media-command" onClick={() => { setSelfCheck(true); replay(.75); }}>自我检查</button>
       {selfCheck && <p className="listen-result" role="status">跟着慢速原声试着复述。如果一句太长，可以听半句、停一下再跟读。</p>}
     </>}
-    <button type="button" className="media-command listen-primary" onClick={resume}>继续播放</button>
+    {next && <button type="button" className="media-command listen-primary" onClick={next}>
+      {exercise.key ? '下一题' : '开始答题'}
+    </button>}
+    <button type="button" className="media-command" onClick={resume}>继续播放</button>
     <small>回到 {mediaTime(clip.resume)}</small>
   </aside>;
 }

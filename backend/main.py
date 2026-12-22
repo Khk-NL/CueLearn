@@ -170,7 +170,7 @@ def create_app(
             raise HTTPException(401, "请先登录。")
         return owner
 
-    sample_routes = sample_router(Path(os.environ.get("CUELEARN_SAMPLE_DIR", ROOT / "resources" / "samples")), SAMPLES)
+    sample_routes = sample_router(SAMPLES)
     api.include_router(sample_routes)
     api.include_router(media_router(storage, session, ROOT / "resources" / "dictionary.sqlite"))
     api.include_router(subtitle_ai_router(ai, session))

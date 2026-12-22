@@ -1,85 +1,101 @@
 [
   {
-    "id": "fish-oxygen",
-    "title": "鱼如何高效呼吸？ · TED-Ed",
-    "source": "fish.mp4",
-    "media": "fish.mp4.zst",
-    "archive": "fish-oxygen/fish.mp4.zst",
-    "sha256": "855b11cd87c7303e451e999be66f3dd0262f2e8bf3c93e53a71f93ecc2591661",
-    "poster": "fish-oxygen/fish.jpg",
-    "word": "gills",
-    "hint": "想一想，鱼在水里用什么结构呼吸？",
-    "meaning": "鱼鳃：鱼类在水中交换氧气的主要器官。",
+    "id": "computing",
+    "title": "我们已经达到算力的极限了吗？ · TED-Ed",
+    "word": "double",
+    "hint": "注意数字的变化，芯片里能装下多少个晶体管？",
+    "meaning": "这里作动词，表示变成原来的两倍。",
     "questions": [
-      [
-        "下面哪一句正确使用了 gills？",
-        [
-          "Fish use gills to breathe underwater.",
-          "Fish use gills to fly above the clouds.",
-          "Fish use gills to store food on land."
+      {
+        "id": "computing-first",
+        "prompt": "摩尔定律中，will double 指同等面积内的晶体管数量怎样变化？",
+        "options": [
+          "减半",
+          "变为两倍",
+          "每年多两个"
         ],
-        0,
-        "fish-09",
-        "这句话说的是鱼在水下用鳃呼吸。"
-      ],
-      [
-        "在这段讲解中，gills 指的是什么？",
-        [
-          "鱼在水中用来呼吸的鳃",
-          "鱼为了游得更快而长出的鳍",
-          "鱼用来看清深水环境的眼睛"
+        "correct": 1,
+        "cueId": "computing-7",
+        "explanation": "double 表示翻倍，every one to two years 说的是变化周期。"
+      },
+      {
+        "id": "computing-retry",
+        "prompt": "如果每秒计算次数从 500 次开始，double 后是多少？",
+        "options": [
+          "1,000 次",
+          "250 次",
+          "502 次"
         ],
-        0,
-        "fish-10",
-        "从水中提取氧气的结构叫 gills（鱼鳃），不是鳍或眼睛。"
-      ],
-      [
-        "鱼在水中呼吸时，首先做什么？",
-        [
-          "先让水进入头部，再流过鳃。",
-          "先吸入空气，并把空气储存在肺部。",
-          "先让水流过鳍，再把鳍闭合。"
-        ],
-        0,
-        "fish-13",
-        "先让水进入，接着经过鳃、从鳃盖流出。"
-      ]
+        "correct": 0,
+        "cueId": "computing-8",
+        "explanation": "翻倍是乘以 2，所以是 1,000 次。"
+      }
     ]
   },
   {
-    "id": "ted-to-dont",
-    "title": "怎样少浪费一点时间？ · TED",
-    "source": "ted.mp4",
-    "media": "ted.mp4.zst",
-    "archive": "ted-to-dont/ted.mp4.zst",
-    "sha256": "cb0408e6a087de0b0fd4daf37d37a2ca5638f2184dfe440ffb3fc8e4fce8d3f3",
-    "poster": "ted-to-dont/ted.jpg",
-    "word": "to-don’t",
-    "hint": "这是演讲者把待办清单改了一个词。她说的“不做清单”是什么？",
-    "meaning": "一份明确提醒自己不要做的事项清单。",
+    "id": "success",
+    "title": "阿兰·德波顿：温和的成功哲学 · TED",
+    "word": "anxiety",
+    "hint": "留意演讲者怎样对比谋生和保持平静。",
+    "meaning": "焦虑，对未来或处境的担忧。",
     "questions": [
-      [
-        "别人列的是 to-do list，演讲者的 to-don’t list 是什么？",
-        [
-          "一份提醒自己不要做什么的清单。",
-          "一份提醒自己必须起床的闹钟设置。",
-          "一份已经确认永远不会犯错的清单。"
+      {
+        "id": "success-first",
+        "prompt": "演讲者认为现在更难做到的是什么？",
+        "options": [
+          "找到演讲地点",
+          "获得不错的收入",
+          "摆脱职业焦虑"
         ],
-        0,
-        "ted-01",
-        "to-do 是待办；to-don’t 可以说成“不做清单”，列出要避免的行为。"
-      ],
-      [
-        "演讲者为什么用 to-don’t list 这个说法？",
-        [
-          "她想提醒自己少做浪费时间的习惯，例如睡前刷手机。",
-          "她认为自己不需要安排时间。",
-          "她想用清单证明自己从不浪费时间。"
+        "correct": 2,
+        "cueId": "success-4",
+        "explanation": "harder 后面是 stay calm 和 be free of career anxiety。"
+      },
+      {
+        "id": "success-retry",
+        "prompt": "哪种情绪对应 anxiety about our careers？",
+        "options": [
+          "担心职业前景",
+          "对假期感到兴奋",
+          "对成绩感到满意"
         ],
-        0,
-        "ted-02",
-        "她明明非常不想浪费时间，却仍会熬夜、刷手机。因此清单是在提醒自己戒掉这些习惯。"
-      ]
+        "correct": 0,
+        "cueId": "success-5",
+        "explanation": "anxiety about 表示对某件事感到担忧。"
+      }
+    ]
+  },
+  {
+    "id": "oxygen",
+    "title": "鱼对氧气的极致利用 · TED-Ed",
+    "word": "gills",
+    "hint": "鱼在水下主要用什么器官呼吸？",
+    "meaning": "鳃，鱼类在水中交换气体的器官。",
+    "questions": [
+      {
+        "id": "oxygen-first",
+        "prompt": "鱼最常用什么来呼吸？",
+        "options": [
+          "鳍",
+          "鳃",
+          "鳞片"
+        ],
+        "correct": 1,
+        "cueId": "oxygen-3",
+        "explanation": "through the use of gills 指借助鱼鳃。"
+      },
+      {
+        "id": "oxygen-retry",
+        "prompt": "These branching organs 指的是什么？",
+        "options": [
+          "鱼鳞",
+          "尾鳍",
+          "鱼鳃"
+        ],
+        "correct": 2,
+        "cueId": "oxygen-4",
+        "explanation": "these 回指上一句的 gills，后文还提到了 gill chambers。"
+      }
     ]
   }
 ]

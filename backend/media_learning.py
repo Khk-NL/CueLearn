@@ -3,6 +3,7 @@
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -52,25 +53,41 @@ def media_router(storage: WebStorage, session, dictionary: Path) -> APIRouter:
     router = APIRouter(prefix="/api/media")
     fields = "id, kind, media_key, title, start, end, english, chinese, word, created_at"
 
+    dictionary_uri = dictionary.resolve().as_uri() + "?mode=ro&immutable=1"
+
+    @lru_cache(maxsize=1)
+    def inflections() -> dict[str, str]:
+        """按常用程度反查 ECDICT 的变形词。0、1 是原形和关系标记，不是变形。"""
+        forms = {
+            "were": "be", "gotten": "get", "learnt": "learn", "dreamt": "dream",
+            "spelt": "spell", "burnt": "burn", "travelling": "travel", "travelled": "travel",
+        }
+        with closing(sqlite3.connect(dictionary_uri, uri=True)) as db:
+            rows = db.execute(
+                "SELECT word_key, exchange FROM entries WHERE exchange != '' "
+                "ORDER BY coalesce(nullif(frq, 0), nullif(bnc, 0), 999999), word_key"
+            )
+            for base, exchange in rows:
+                for pair in exchange.split("/"):
+                    kind, _, form = pair.partition(":")
+                    if kind in {"s", "p", "d", "i", "3", "r", "t"} and form:
+                        forms.setdefault(form.lower(), base)
+        return forms
+
     @router.get("/dictionary")
-    def lookup(word: Annotated[Word, Query()], _owner: str = Depends(session)) -> dict:
-        """查询仓库随附的只读 ECDICT 词条。"""
+    def lookup(word: Annotated[str, Query(max_length=80, pattern=r"^[A-Za-z]+(?:['‘’-][A-Za-z]+)*$")],
+               _owner: str = Depends(session)) -> dict:
+        """优先保留独立释义，缺词时再查询属格或变形对应的词条。"""
+        key = word.lower().replace("’", "'").replace("‘", "'")
+        query = "SELECT word, phonetic, translation FROM entries WHERE word_key = ?"
         try:
-            typing = word.replace("’", "'").replace("‘", "'")
-            candidates = [word, typing]
-            if "/" not in typing:
-                from backend.samples import lemma as lemmatize
-                match = lemmatize(typing)
-                candidates.append(match.strip() if not match.strip().endswith(" n't") else match.strip()[:-4] + "n't")
-                if len(typing) > 2 and typing[-2] == "'" and typing[-1] in "sdmrt":
-                    candidates.append(typing[:-2] + {"r": "re", "t": "not"}.get(typing[-1], typing[-1]))
-            with closing(sqlite3.connect(dictionary.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
-                results = []
-                for candidate in dict.fromkeys(candidates):
-                    result = db.execute("SELECT word, phonetic, translation FROM entries WHERE word_key = ?", (candidate,)).fetchone()
-                    if result is not None:
-                        results.append(result)
-                row = next((item for item in results if item[0] == word), results[0] if results else None)
+            with closing(sqlite3.connect(dictionary_uri, uri=True)) as db:
+                row = db.execute(query, (key,)).fetchone()
+                if row is None and key.endswith("'s"):
+                    key = key[:-2]
+                    row = db.execute(query, (key,)).fetchone()
+                if row is None and (base := inflections().get(key)):
+                    row = db.execute(query, (base,)).fetchone()
         except sqlite3.Error as exc:
             raise HTTPException(503, "内置词典暂不可用。") from exc
         if row is None:

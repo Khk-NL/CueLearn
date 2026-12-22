@@ -53,7 +53,7 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
         </div>}
       </div>
     </section>
-    <p className="cl-disclosure">支持 MP4、WebM、MOV、MKV 和 M4A 等格式。视频在本机播放，自动字幕会将音频片段发送至语音识别服务。</p>
+    <p className="cl-disclosure">支持 MP4、WebM、MOV、MKV 和 M4A 等格式。视频在本机播放，首次识别会将音频片段发送至语音服务，字幕文本交给 DeepSeek 分句校对。同一账号在本浏览器可复用字幕。</p>
     {lesson.samples?.length ? <section aria-labelledby="sample-archive-title">
       <h2 className="cl-strip" id="sample-archive-title"><span><Film size={20}/> 原声切片</span><span>VIDEO INDEX / {String(samples.length).padStart(2, '0')}</span></h2>
       {samples.map((sample, i) => <button type="button" key={sample.id} className="cl-row" onClick={() => onExample(sample)} aria-label={'播放 ' + sample.title}>

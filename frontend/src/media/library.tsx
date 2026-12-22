@@ -49,8 +49,11 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
     catch { return { items: [], error: '无法读取最近观看记录。重新打开文件后可以继续记录。' }; }
   });
   const positions = useRef<Record<string, number>>(Object.fromEntries(initial.items.map(item => [item.id, item.seconds])));
-  const [library, setLibrary] = useState<BrowserMedia[]>(() => initial.items.map(item => item.id === 'sample:' + lesson.id
-    ? sampleMedia(lesson) : { ...item, subtitles: [] }));
+  const [library, setLibrary] = useState<BrowserMedia[]>(() => {
+    const samples = (lesson.samples ?? [lesson]).map(sampleMedia);
+    return initial.items.flatMap((item): BrowserMedia[] => item.id.startsWith('sample:')
+      ? samples.filter(sample => sample.id === item.id) : [{ ...item, subtitles: [] }]);
+  });
   const [active, setActive] = useState<BrowserMedia>();
   const [playerVersion, setPlayerVersion] = useState(0);
   const [view, setView] = useState<'media' | 'subtitle' | 'settings' | 'split' | 'repair' | 'notebooks' | 'review' | ItemKind>('media');
@@ -267,12 +270,12 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
         active ? null : <LibraryHome lesson={lesson} library={library} positions={positions.current} startLabel={startLabel} onStart={onStart} onReview={() => changeView('review')}
           onFiles={chooseFiles} onFolder={chooseFolder} onExample={seconds => { const selected = typeof seconds === 'object' ? seconds : lesson; open(sampleMedia(selected), typeof seconds === 'number' ? seconds : 0); }} onOpen={open} />}
       <div hidden={view !== 'media' || !active}>
-        {active && <BrowserPlayer key={playerVersion} media={active} startAt={resumeFrom} visible={visible && view === 'media'} preferences={savedPreferences.value} onBack={() => changeView('media')}
+        {active && <BrowserPlayer key={playerVersion} profile={profile} media={active} startAt={resumeFrom} visible={visible && view === 'media'} preferences={savedPreferences.value} onBack={() => changeView('media')}
         onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }}
         onNotebook={lines => { void addToNotebook(active, lines); }}
         onGenerated={(generatedCues, transcript, corrections) => {
           setActive(previous => previous?.id === active.id ? { ...previous, generatedCues, transcript, corrections } : previous);
-          setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues, transcript, corrections } : item));
+          if (transcript) setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues, transcript, corrections } : item));
         }} />}
       </div>
     </main>

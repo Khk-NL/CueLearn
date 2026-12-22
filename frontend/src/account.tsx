@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Captions, Eye, EyeOff, AudioLines, Mail, Play, X, ShieldCheck, LockKeyhole, UserRound, CodeXml, ScanLine } from 'lucide-react';
 import { AccountParticles } from './account-particles';
 import { ApiError, request } from './api';
-import type { Task } from './api';
+import type { Task, Lesson } from './api';
 import './account.css';
 
 /** 网页实际开放的账号功能。 */
@@ -34,6 +34,19 @@ export function readMailLink() {
 function LearningIntro() {
   const preview = useRef<HTMLDialogElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [sample, setSample] = useState<Pick<Lesson, 'title' | 'video' | 'poster' | 'captions'>>();
+  const [previewError, setPreviewError] = useState(false);
+  useEffect(() => {
+    if (!playing || sample) return;
+    const controller = new AbortController();
+    setPreviewError(false);
+    request<{samples: Lesson[]}>('samples/catalog', 'GET', undefined, controller.signal).then(data => {
+      setSample(data.samples[0] ?? {
+        title: 'Context 与 Contest', video: '/media/context.mp4', poster: '/media/context.jpg', captions: '/media/context.vtt',
+      });
+    }).catch(() => { if (!controller.signal.aborted) setPreviewError(true); });
+    return () => controller.abort();
+  }, [playing, sample]);
   return <section className="account-intro" aria-labelledby="account-headline">
     <AccountParticles />
     <div className="signal-logo"><AudioLines size={33} strokeWidth={3} />CueLearn</div>
@@ -51,11 +64,11 @@ function LearningIntro() {
       </button>
     </div>
     <dialog className="signal-preview" ref={preview} onClose={() => setPlaying(false)} aria-label="课程预览">
-      <div><Captions size={20} />Context 与 Contest
+      <div><Captions size={20} />{sample?.title ?? (previewError ? '预览加载失败，请关闭后重试' : '正在加载课程…')}
         <button type="button" aria-label="关闭预览" onClick={() => preview.current?.close()}><X /></button>
       </div>
-      {playing && <video controls autoPlay playsInline src="/media/context.mp4" poster="/media/context.jpg" aria-label="英语学习课程预览">
-        <track kind="captions" src="/media/context.vtt" srcLang="en" label="English" default />
+      {playing && sample && <video controls autoPlay playsInline src={sample.video} poster={sample.poster} aria-label="英语学习课程预览">
+        <track kind="captions" src={sample.captions} srcLang="en" label="English" default />
       </video>}
     </dialog>
   </section>;

@@ -5,7 +5,7 @@ from pathlib import Path
 from backend.samples import load_samples
 
 SAMPLES = load_samples(Path(os.environ.get("CUELEARN_SAMPLE_DIR", Path(__file__).resolve().parents[1] / "resources" / "samples")))
-DEFAULT_SAMPLE = next((sample for sample in SAMPLES if sample["id"] == "ted-to-dont"), SAMPLES[0] if SAMPLES else None)
+DEFAULT_SAMPLE = SAMPLES[0] if SAMPLES else None
 
 
 def lesson_media(sample: dict | None = None) -> dict:
@@ -83,5 +83,5 @@ def public_lesson(lesson: dict) -> dict:
     keys = ("id", "title", "video", "poster", "captions", "cues", "word", "hint", "meaning")
     result = {key: lesson[key] for key in keys}
     if lesson.get("samples"):
-        result["samples"] = [public_lesson(item) for item in [*lesson["samples"], LESSON]]
+        result["samples"] = [public_lesson(item) for item in lesson["samples"]]
     return result

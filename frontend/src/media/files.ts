@@ -24,7 +24,7 @@ export type BrowserMedia = {
   sampleCaptions?: string;
   sampleCues?: SrtLine[];
   generatedCues?: SrtLine[];
-  /** 云端识别的原始字幕，仅保留在当前页面，方便校对和恢复。 */
+  /** 云端识别的原始字幕，按账号和文件内容保存在当前浏览器，方便校对和恢复。 */
   transcript?: SrtLine[];
   corrections?: CaptionCorrection[];
 };

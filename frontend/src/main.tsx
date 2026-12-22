@@ -408,6 +408,11 @@ function App() {
   useEffect(() => {
     if (openedMailLink) return;
     const controller = new AbortController();
+    const initialUrl = new URL(location.href);
+    if (initialUrl.searchParams.get('lesson')?.replace(/^sample:/, '') === 'ted-to-dont') {
+      initialUrl.searchParams.delete('lesson');
+      history.replaceState(null, '', initialUrl);
+    }
     request<Task>('task' + location.search, 'GET', undefined, controller.signal).then(setTask).catch(cause => {
       if (controller.signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) setTask(null);
