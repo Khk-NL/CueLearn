@@ -96,11 +96,12 @@ def subtitle_ai_router(ai: WebAI, session) -> APIRouter:
     @router.post("/transcription")
     async def transcribe(request: Request, language: Language, duration: Annotated[float, Query(gt=0, le=180)],
                          owner: str = Depends(session)) -> dict:
-        """最多转发 180 秒音频，将提供商时间轴约束在片段内。"""
+        """最多转发 180 秒 MP3 或 WAV 音频，将提供商时间轴约束在片段内。"""
         if not ai.speech:
             raise HTTPException(503, "网页转录模型尚未配置。")
-        if request.headers.get("content-type") != "audio/mpeg":
-            raise HTTPException(415, "请提交播放器提取的 MP3 音频。")
+        audio_type = request.headers.get("content-type", "")
+        if audio_type not in ("audio/mpeg", "audio/wav"):
+            raise HTTPException(415, "请提交播放器提取的 MP3 或 WAV 音频。")
         audio = bytearray()
         async for part in request.stream():
             audio.extend(part)
@@ -109,7 +110,7 @@ def subtitle_ai_router(ai: WebAI, session) -> APIRouter:
         if not audio:
             raise HTTPException(422, "没有收到可转录的音频。")
         try:
-            result = SpeechResult.model_validate(await ai.transcribe(owner, bytes(audio), language))
+            result = SpeechResult.model_validate(await ai.transcribe(owner, bytes(audio), language, audio_type))
         except ValidationError:
             raise HTTPException(502, "转录模型未返回带时间戳的片段，请检查模型和返回格式。") from None
         segments = []

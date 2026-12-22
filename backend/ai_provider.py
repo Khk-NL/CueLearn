@@ -118,8 +118,8 @@ class WebAI:
         except (KeyError, IndexError, TypeError, ValueError):
             raise HTTPException(502, "AI 未返回有效的 JSON 结果，请重试。") from None
 
-    async def transcribe(self, owner: str, audio: bytes, language: str) -> dict:
-        """向语音模型提交单段 MP3，请求带时间轴的结果。"""
+    async def transcribe(self, owner: str, audio: bytes, language: str, audio_type: str = "audio/mpeg") -> dict:
+        """向语音模型提交单段音频，请求带时间轴的结果。"""
         if not self.speech:
             raise HTTPException(503, "网页转录模型尚未配置。")
         fields = {"model": self.speech.name, "response_format": self.speech_format}
@@ -127,5 +127,6 @@ class WebAI:
             fields["language"] = language
         if self.speech_format == "diarized_json":
             fields["chunking_strategy"] = "auto"
+        filename = "audio.wav" if audio_type == "audio/wav" else "audio.mp3"
         return await self._post(owner, self.speech, "/audio/transcriptions",
-                                files={"file": ("audio.mp3", audio, "audio/mpeg")}, data=fields)
+                                files={"file": (filename, audio, audio_type)}, data=fields)

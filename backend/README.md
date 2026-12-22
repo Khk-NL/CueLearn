@@ -106,6 +106,6 @@ POST /api/ai/correct 每批接收 1 至 16 行 lines，前后文 before 和 afte
 
 ### 网页自动字幕
 
-导入视频或音频后，前端从文件提取音轨，每 30 秒提交一次。每批结果会立即并入当前时间轴。支持正常播放的文件会使用浏览器解码的原始画面，播放器只在解码失败时尝试生成兼容预览。
+导入视频或音频后，前端优先用 Web Audio 提取音轨，每 20 秒提交一次。浏览器无法提取时改用 FFmpeg 处理，每 30 秒提交一次。每批结果会立即并入当前时间轴。支持正常播放的文件会使用浏览器解码的原始画面，播放器只在解码失败时尝试生成兼容预览。
 
-如使用自建 Whisper，请在独立虚拟环境安装 FastAPI、Uvicorn、python-multipart 和 faster-whisper。运行 `python -m uvicorn backend.asr_worker:app --host 127.0.0.1 --port 17983`，向服务进程配置 `ASR_MODEL_DIR` 和 `ASR_TOKEN`。模型目录必须存在于语音服务器。网页后端用独立的语音密钥和服务地址访问该入口。不同机器之间请通过受限的 SSH 隧道连接回环端口。服务端转录请求只包含音轨片段。
+如使用自建 Whisper，请在独立虚拟环境安装 FastAPI、Uvicorn、python-multipart、imageio-ffmpeg 和 faster-whisper。运行 `python -m uvicorn backend.asr_worker:app --host 127.0.0.1 --port 17983`，向服务进程配置 `ASR_MODEL_DIR` 和 `ASR_TOKEN`。模型目录必须存在于语音服务器。网页后端用独立的语音密钥和服务地址访问该入口。不同机器之间请通过受限的 SSH 隧道连接回环端口。服务端转录请求只包含音轨片段。

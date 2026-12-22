@@ -1,8 +1,11 @@
 """CueLearn loopback-only speech worker."""
-import io
 import os
 import secrets
+import subprocess
 import threading
+
+import imageio_ffmpeg
+import numpy as np
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from faster_whisper import WhisperModel
@@ -28,7 +31,16 @@ def transcribe(file: UploadFile = File(), language: str = Form(""),
     if not slot.acquire(blocking=False):
         raise HTTPException(429)
     try:
-        segments, _ = model.transcribe(io.BytesIO(body), language=language if language == "en" else None,
+        codec = "wav" if file.content_type == "audio/wav" else "mp3"
+        decoder = subprocess.run(
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-threads", "1", "-f", codec,
+             "-i", "pipe:0", "-t", "180", "-vn", "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1"],
+            input=body, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=12, check=False,
+        )
+        if decoder.returncode != 0 or not decoder.stdout:
+            raise HTTPException(422, "无法读取音频片段。")
+        audio = np.frombuffer(decoder.stdout, dtype=np.float32)
+        segments, _ = model.transcribe(audio, language=language if language == "en" else None,
                                        beam_size=2, vad_filter=True, condition_on_previous_text=False)
         return {"segments": [{"start": s.start, "end": s.end, "text": s.text.strip()}
                              for s in segments if s.text.strip()]}

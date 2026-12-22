@@ -94,7 +94,7 @@ export function SubtitleAI({ media, duration, lines, active, onApply, auto, expa
         if (!response.ok) throw new Error('示例视频无法读取。');
         source = await response.blob();
       } else throw new Error('请先打开视频。');
-      const { extractSpeech } = await import('./processing-engine');
+      const { extractSpeech } = await import('./speech-audio');
       const output: SrtLine[] = [];
       await extractSpeech(source, duration, signal, async (audio, offset, length, step, total) => {
         setProgress(`正在转录第 ${step} / ${total} 段…`);
