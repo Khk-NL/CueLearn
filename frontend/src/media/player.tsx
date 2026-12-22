@@ -1,12 +1,69 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Headphones, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { activeSubtitle, mediaTime, readSubtitles, subtitleAccept } from './files';
-import type { BrowserMedia } from './files';
+import type { BrowserMedia, CaptionCorrection } from './files';
 import { LearningCue } from './learning';
 import { playbackSpeeds } from './tools';
 import type { PlayerPreferences } from './tools';
 import { SubtitleAI } from './subtitle-ai';
+
+/** 练习片段和原播放位置均以秒计，重听不改写观看进度。 */
+interface ListeningClip {
+  start: number;
+  end: number;
+  resume: number;
+  line?: SrtLine;
+}
+
+/** 忽略大小写及标点，只比较听出的词与顺序。 */
+function words(text: string) {
+  return text.toLowerCase().replaceAll('’', "'").match(/[a-z0-9]+(?:['’][a-z]+)*/g) ?? [];
+}
+
+/** 本轮听写只在播放器中保留，离开练习后清空。 */
+function ListeningPanel({ clip, replay, resume }: {
+  clip: ListeningClip;
+  replay: (speed: number) => void;
+  resume: () => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const [hint, setHint] = useState(false);
+  const [check, setCheck] = useState(false);
+  const original = clip.line?.contentEn ?? '';
+  const answer = words(original);
+  const heard = words(draft);
+  const missing = answer.find((word, index) => word !== heard[index]);
+  return <aside className="listen-panel" aria-label="听写练习">
+    <small>{mediaTime(clip.start)} 至 {mediaTime(clip.end)}</small>
+    <h2>听懂这一句</h2>
+    <p>先听原声，写下你能听清的部分。没把握的地方可以留空。</p>
+    <div className="listen-actions">
+      <button type="button" className="media-command" onClick={() => replay(1)}>再听一次</button>
+      <button type="button" className="media-command" onClick={() => replay(.75)}>慢听 0.75×</button>
+    </div>
+    <textarea aria-label="听写内容" placeholder="写下听到的英文…" rows={4} value={draft}
+      onChange={event => { setDraft(event.target.value); setCheck(false); }} />
+    {answer.length > 0 ? <>
+      {hint && !check && <p lang="en">{answer.map(word => word[0] + '·'.repeat(word.length - 1)).join(' ')}</p>}
+      <div className="listen-actions">
+        {!hint && !check && <button type="button" className="media-command" onClick={() => setHint(true)}>首字母提示</button>}
+        <button type="button" className="media-command" onClick={() => setCheck(!check)}>{check ? '收起原文' : '对照原文'}</button>
+      </div>
+      {check && <div className="listen-result" role="status">
+        <strong lang="en">{original}</strong>
+        {clip.line?.contentZh && <p>{clip.line.contentZh}</p>}
+        <p>{!heard.length ? '跟读一遍，再收起原文试写。' : missing ? '从 “' + missing + '” 开始有差异。慢听一次，注意它和前后词的连读。'
+          : heard.length > answer.length ? '原句到这里就结束了，检查末尾多写的词。' : '词和顺序都对了！试着用自己的话说说这句的意思。'}</p>
+      </div>}
+    </> : <>
+      <button type="button" className="media-command" onClick={() => { setCheck(true); replay(.75); }}>自我检查</button>
+      {check && <p className="listen-result" role="status">这段没有英文字幕。跟着慢速原声逐词核对，补上漏听的小词，再用一句话概括意思。</p>}
+    </>}
+    <button type="button" className="media-command listen-primary" onClick={resume}>继续播放</button>
+    <small>回到 {mediaTime(clip.resume)}，本次听写不会保存。</small>
+  </aside>;
+}
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
 export function BrowserPlayer({ media, startAt, visible, preferences, onBack, onOpen, onPosition, onGenerated, onNotebook }: {
@@ -17,7 +74,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   onBack: () => void;
   onOpen: () => void;
   onPosition: (seconds: number) => void;
-  onGenerated: (lines: SrtLine[]) => void;
+  onGenerated: (lines: SrtLine[], transcript?: SrtLine[], corrections?: CaptionCorrection[]) => void;
   onNotebook: (lines: SrtLine[]) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -38,6 +95,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   const [fileLines, setFileLines] = useState<SrtLine[]>([]);
   const [showAI, setShowAI] = useState(false);
   const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : media.sampleCues) ?? [];
+  const [clip, setClip] = useState<ListeningClip>();
   const [loop, setLoop] = useState<SrtLine>();
   const [error, setError] = useState('');
   const [screenError, setScreenError] = useState('');
@@ -68,12 +126,45 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   }, [track]);
 
   useEffect(() => {
-    if (follow) activeRow.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [active, follow]);
+    if (!clip && follow) activeRow.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [active, follow, clip]);
 
   useEffect(() => {
     if (!visible) video.current?.pause();
   }, [visible]);
+
+  /** 练习时单独控制播放范围，以免拖动播放进度或原有循环越过片段。 */
+  function replay(part: ListeningClip, rate: number) {
+    const player = video.current;
+    if (!player) return;
+    player.currentTime = part.start;
+    player.playbackRate = rate;
+    void player.play().catch(() => setScreenError('重听中断，请点“再听一次”。'));
+  }
+
+  /** 无字幕时截取刚听过的八秒，开头不足一秒则从头试听。 */
+  function study() {
+    const player = video.current;
+    if (!player || !duration) return;
+    if (document.fullscreenElement === stage.current) void document.exitFullscreen();
+    const resume = player.currentTime;
+    const line = lines[activeSubtitle(lines, resume)];
+    const part = { line, resume, start: line?.start ?? Math.max(0, resume - 8),
+      end: Math.min(duration, line?.end ?? (resume < 1 ? 8 : resume)) };
+    setLoop(undefined);
+    setClip(part);
+    replay(part, 1);
+  }
+
+  /** 退出练习时恢复进入前的速度与进度。 */
+  function resumeLesson() {
+    const player = video.current;
+    if (!player || !clip) return;
+    player.playbackRate = speed;
+    seek(clip.resume);
+    setClip(undefined);
+    if (clip.resume < duration) void player.play().catch(() => setScreenError('请点击播放继续。'));
+  }
 
   /** 将时间限制在当前媒体范围内。 */
   function seek(next: number) {
@@ -88,6 +179,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   function toggle() {
     const player = video.current;
     if (!player) return;
+    if (clip && player.paused) return replay(clip, 1);
     if (player.paused) void player.play().catch(() => setScreenError('无法播放此文件。可尝试浏览器支持的 MP4、WebM 或音频格式。'));
     else player.pause();
   }
@@ -122,6 +214,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
     if (event.altKey || event.ctrlKey || event.metaKey ||
       (event.target instanceof Element && event.target.closest('input, select, textarea, button, [contenteditable]'))) return;
     if (event.key === ' ') toggle();
+    else if (clip) return;
     else if (event.key === 'ArrowLeft') seek(time - 5);
     else if (event.key === 'ArrowRight') seek(time + 5);
     else if (event.key.toLowerCase() === 'r') toggleLoop();
@@ -139,7 +232,13 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
     <div className="browser-player-grid">
       <div className="browser-stage" ref={stage} tabIndex={0} aria-label="播放与字幕控制">
         <div className="browser-screen">
-          {media.audio && <div className="browser-audio" aria-hidden="true"><Music2 size={46} /></div>}
+          {media.audio && <div className="browser-audio" aria-hidden="true">
+            <span><Music2 size={17} /> {clip ? '单句精听' : '音频学习'}</span>
+            <strong>{clip ? (paused ? '听到了哪些词？' : '专心听这一段') :
+              (captionMode !== 'off' && current && (captionMode === 'zh' ? current.contentZh : current.contentEn))
+              || (paused ? '播放原声，试着跟读' : '没听清？点下方「听懂这一句」')}</strong>
+            <small>{clip ? mediaTime(clip.start) + ' 至 ' + mediaTime(clip.end) : mediaTime(time) + ' / ' + mediaTime(duration)}</small>
+          </div>}
           <video ref={video} src={media.sample ?? (src || undefined)} poster={media.poster} playsInline preload="metadata"
             className={media.audio ? 'browser-audio-media' : undefined} aria-label={media.title}
             onClick={toggle}
@@ -154,16 +253,20 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             onPlaying={() => setPaused(false)} onPause={() => setPaused(true)}
             onTimeUpdate={event => {
               const player = event.currentTarget;
+              if (clip) {
+                if (player.currentTime >= clip.end && !player.paused) player.pause();
+                return;
+              }
               if (loop && !player.paused && player.currentTime >= loop.end) player.currentTime = loop.start;
               setTime(player.currentTime);
               onPosition(player.currentTime);
             }}
-            onSeeked={event => onPosition(event.currentTarget.currentTime)}
+            onSeeked={event => { if (!clip) onPosition(event.currentTarget.currentTime); }}
             onVolumeChange={event => { setMute(event.currentTarget.muted); setVolume(event.currentTarget.volume); }} />
-          {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label="播放视频"><Play size={27} fill="currentColor" /></button>}
+          {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label={media.audio ? "播放音频" : "播放视频"}><Play size={27} fill="currentColor" /></button>}
         </div>
         {screenError && <p role="alert" className="media-alert">{screenError}</p>}
-        <div className="browser-controls">
+        {!clip && <div className="browser-controls">
           <input type="range" min="0" step=".01" max={duration || 1} value={Math.min(time, duration)}
             aria-label="播放进度" disabled={!duration} onChange={event => seek(Number(event.target.value))} />
           <div className="browser-control-row">
@@ -189,14 +292,21 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
               disabled={!lines.length} onClick={toggleLoop}><Repeat2 size={19} /></button>
             <button className="media-icon" type="button" title="全屏（F）" aria-label="全屏" onClick={() => void fullscreen()}><Maximize size={18} /></button>
           </div>
-        </div>
-        {captionMode !== 'off' && <div className="browser-current-cue">
+        </div>}
+        {!clip && <div className="listen-entry">
+          <button type="button" className="media-command listen-primary" disabled={!duration} onClick={study}>
+            <Headphones size={17} /> 听懂这一句
+          </button>
+          <span>{current ? '先听写，再对照字幕。' : '随时截取刚听过的片段，放慢听、试着写。'}</span>
+        </div>}
+        {!clip && captionMode !== 'off' && <div className="browser-current-cue">
           {current ? <LearningCue key={active} media={media} line={current} english={captionMode !== 'zh'} chinese={captionMode !== 'en'}
             onSelectWord={() => video.current?.pause()} /> :
             <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '添加外挂字幕即可逐句学习'}</p>}
         </div>}
       </div>
-      <aside className="browser-transcript" aria-label="字幕列表">
+      {clip && <ListeningPanel clip={clip} replay={rate => replay(clip, rate)} resume={resumeLesson} />}
+      <aside hidden={Boolean(clip)} className="browser-transcript" aria-label="字幕列表">
         <div className="browser-subtitle-bar">
           <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2>
             {lines.length > 0 && <span className="browser-subtitle-count">{lines.length} 句</span>}
@@ -235,8 +345,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
         {lines.length > 0 && <p className="browser-subtitle-help">
           点击一行字幕跳到原声。{captionMode !== 'zh' && captionMode !== 'off' && '点击视频下方的英文单词可以查词。'}
         </p>}
-        {showAI && visible && <SubtitleAI media={media} lines={lines} duration={duration} active={active} onApply={result => {
-          onGenerated(result);
+        {showAI && visible && <SubtitleAI media={media} lines={lines} duration={duration} active={active} onApply={(result, transcript, corrections) => {
+          onGenerated(result, transcript, corrections);
           setTrack('ai');
           setError('');
           setLoop(undefined);
@@ -250,8 +360,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
               {captionMode !== 'en' && line.contentZh && <small>{line.contentZh}</small>}
             </span>
           </button>)}
-        </div> : <div className="browser-no-cues"><Captions size={26} /><strong>先给视频加字幕</strong>
-          <p>打开与视频对应的 SRT、VTT 或 ASS 文件，就能点着台词回放，也能在英文字幕里查词。</p>
+        </div> : <div className="browser-no-cues"><Captions size={26} /><strong>想逐句查词？</strong>
+          <p>打开与音视频对应的 SRT、VTT 或 ASS 文件，就能点着台词回放，也能在英文字幕里查词。</p>
           <button className="media-command" type="button" onClick={() => subtitlePicker.current?.click()}>打开 SRT / VTT / ASS</button></div>}
       </aside>
     </div>

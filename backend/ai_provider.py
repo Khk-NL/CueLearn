@@ -26,6 +26,13 @@ class WebAI:
     def __init__(self):
         """读取部署配置，让聊天和转录可以分别启用。"""
         self.chat = self._model("CUELEARN_AI_CHAT_MODEL")
+        prefix = "CUELEARN_AI_CORRECT_"
+        if any(os.getenv(prefix + k, "").strip() for k in ("MODEL", "BASE_URL", "API_KEY")):
+            if not all(os.getenv(prefix + k, "").strip() for k in ("MODEL", "BASE_URL", "API_KEY")):
+                raise ValueError("请完整填写纠错服务的模型、地址和密钥。")
+            self.correction = self._model(prefix + "MODEL", prefix)
+        else:
+            self.correction = self.chat if self.chat and "deepseek" in self.chat.name.lower() else None
         self.speech = self._model("CUELEARN_AI_TRANSCRIBE_MODEL", "CUELEARN_AI_TRANSCRIBE_")
         self.speech_format = os.getenv("CUELEARN_AI_TRANSCRIBE_FORMAT", "verbose_json")
         if self.speech and self.speech_format not in ("verbose_json", "diarized_json"):
@@ -87,12 +94,13 @@ class WebAI:
         except (httpx.HTTPError, ValueError):
             raise HTTPException(502, "无法读取 AI 服务返回的结果。") from None
 
-    async def generate(self, owner: str, instruction: str, material: dict) -> dict:
+    async def generate(self, owner: str, instruction: str, material: dict, *, model: Model | None = None) -> dict:
         """发送受控任务与分开的用户材料，要求提供 JSON 对象。"""
-        if not self.chat:
+        model = model or self.chat
+        if not model:
             raise HTTPException(503, "网页 AI 模型尚未配置。")
-        data = await self._post(owner, self.chat, "/chat/completions", json={
-            "model": self.chat.name,
+        data = await self._post(owner, model, "/chat/completions", json={
+            "model": model.name,
             "messages": [
                 {"role": "system", "content": instruction},
                 {"role": "user", "content": json.dumps(material, ensure_ascii=False)},

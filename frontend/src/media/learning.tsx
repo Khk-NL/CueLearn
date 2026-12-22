@@ -134,12 +134,12 @@ export function LearningCue({ media, line, english, chinese, onSelectWord }: {
 }
 
 /** 浏览并删除自己的收藏，点击回放时定位到关联的本机媒体。 */
-export function SavedLearning({ kind, onPlay }: { kind: ItemKind; onPlay: (entry: LearningItem) => void }) {
+export function SavedLearning({ kind, onPlay, startReview = false }: { kind: ItemKind; startReview?: boolean; onPlay: (entry: LearningItem) => void }) {
   const [items, setItems] = useState<LearningItem[]>();
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [reviewOnly, setReviewOnly] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(startReview);
   const [revealed, setRevealed] = useState<number>();
   const pending = useRef<{ id: number; rating: Rating; key: string } | undefined>(undefined);
 

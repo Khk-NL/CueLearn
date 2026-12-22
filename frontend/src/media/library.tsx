@@ -53,7 +53,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
     ? sampleMedia(lesson) : { ...item, subtitles: [] }));
   const [active, setActive] = useState<BrowserMedia>();
   const [playerVersion, setPlayerVersion] = useState(0);
-  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | 'split' | 'repair' | 'notebooks' | ItemKind>('media');
+  const [view, setView] = useState<'media' | 'subtitle' | 'settings' | 'split' | 'repair' | 'notebooks' | 'review' | ItemKind>('media');
   const [draft, setDraft] = useState<SourceDraft>();
   const [attach, setAttach] = useState<Reconnect>();
   const [error, setError] = useState('');
@@ -151,7 +151,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
   function changeView(next: typeof view) {
     if (active) persist();
     setView(next);
-    setActive(undefined);
+    if (next !== 'review') setActive(undefined);
     setAttach(undefined);
     setError('');
     setDraft(undefined);
@@ -205,6 +205,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
       <button type="button" className="media-brand" onClick={() => changeView('media')}><span><Captions size={22} /></span> CueLearn</button>
       <nav aria-label="媒体工作台">
         <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
+        {view !== 'review' && <button type="button" onClick={() => changeView('review')}><BookOpen size={17} /> 复习生词</button>}
         <button type="button" onClick={onCourse}><GraduationCap size={17} /> 新手第一课</button>
         <details className="media-nav-menu">
           <summary><BookOpen size={17} /> 我的学习 <ChevronDown className="media-nav-chevron" size={14} /></summary>
@@ -249,16 +250,22 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
         view === 'split' || view === 'repair' ? <Suspense fallback={<p role="status">正在加载媒体工具…</p>}>
           <MediaProcessing key={view} split={view === 'split'} />
         </Suspense> :
+        view === 'review' ? <>
+          {active && <button className="media-command" type="button" onClick={() => setView('media')}>返回当前播放</button>}
+          <SavedLearning key="review" kind="word" startReview onPlay={entry => void replay(entry)} />
+        </> :
         view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
-        active ? <BrowserPlayer key={playerVersion} media={active} startAt={resumeFrom} visible={visible} preferences={savedPreferences.value} onBack={() => changeView('media')}
+        active ? null : <LibraryHome lesson={lesson} library={library} positions={positions.current} startLabel={startLabel} onStart={onStart} onReview={() => changeView('review')}
+          onFiles={chooseFiles} onFolder={chooseFolder} onExample={seconds => open(sampleMedia(lesson), seconds)} onOpen={open} />}
+      <div hidden={view !== 'media' || !active}>
+        {active && <BrowserPlayer key={playerVersion} media={active} startAt={resumeFrom} visible={visible && view === 'media'} preferences={savedPreferences.value} onBack={() => changeView('media')}
         onOpen={chooseFiles} onPosition={seconds => { positions.current[active.id] = seconds; }}
         onNotebook={lines => { void addToNotebook(active, lines); }}
-        onGenerated={generatedCues => {
-          setActive(previous => previous?.id === active.id ? { ...previous, generatedCues } : previous);
-          setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues } : item));
-        }} />
-        : <LibraryHome lesson={lesson} library={library} positions={positions.current} startLabel={startLabel} onStart={onStart}
-          onFiles={chooseFiles} onFolder={chooseFolder} onExample={seconds => open(sampleMedia(lesson), seconds)} onOpen={open} />}
+        onGenerated={(generatedCues, transcript, corrections) => {
+          setActive(previous => previous?.id === active.id ? { ...previous, generatedCues, transcript, corrections } : previous);
+          setLibrary(items => items.map(item => item.id === active.id ? { ...item, generatedCues, transcript, corrections } : item));
+        }} />}
+      </div>
     </main>
   </div>;
 }

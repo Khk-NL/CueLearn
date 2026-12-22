@@ -3,11 +3,11 @@ import { Download, Languages, Mic, Sparkles } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { serializeSrt } from '@/common/utils/subtitle/serializer';
 import { ApiError, request } from '../api';
-import type { BrowserMedia } from './files';
+import type { BrowserMedia, CaptionCorrection } from './files';
 import { downloadFile } from './tools';
 
 /** 网页 AI 服务的可用功能。 */
-export type AIStatus = { chat: boolean; transcription: boolean };
+export type AIStatus = { chat: boolean; transcription: boolean; correction: boolean };
 
 /** 用于核对原句、句法和搭配的结果。 */
 type Explanation = { text: string; meaning: string; grammar: string; phrases: string[] };
@@ -18,9 +18,10 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
   duration: number;
   lines: SrtLine[];
   active: number;
-  onApply: (result: SrtLine[]) => void;
+  onApply: (result: SrtLine[], transcript?: SrtLine[], corrections?: CaptionCorrection[]) => void;
 }) {
   const [status, setStatus] = useState<AIStatus>();
+  const [autoCheck, setAutoCheck] = useState(true);
   const [language, setLanguage] = useState('en');
   const [target, setTarget] = useState<'zh' | 'en'>('zh');
   const [error, setError] = useState('');
@@ -48,11 +49,36 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
     setProgress(label);
     try { await work(controller.signal); }
     catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof ApiError || error instanceof Error ? error.message : 'AI 操作失败。');
+      if (controller.signal.aborted) setMessage('已取消，保留最近生成的字幕。');
+      else setError(error instanceof ApiError || error instanceof Error ? error.message : 'AI 操作失败。');
     } finally {
       operation.current = null;
       setProgress('');
     }
+  }
+
+  /** 每批携带相邻两行。全部校验通过才切换字幕，失败可直接用原稿重试。 */
+  async function correct(raw: SrtLine[], signal: AbortSignal) {
+    const texts = raw.map(line => line.contentEn || line.contentZh);
+    const changes: CaptionCorrection[] = [];
+    const output = [...raw];
+    for (let first = 0; first < raw.length; first += 16) {
+      const batch = texts.slice(first, first + 16);
+      setProgress(`DeepSeek 正在校对第 ${first + 1} 至 ${first + batch.length} 条，共 ${raw.length} 条…`);
+      const result = await request<{ corrections: CaptionCorrection[] }>('ai/correct', 'POST', {
+        lines: batch, before: texts.slice(Math.max(0, first - 2), first), after: texts.slice(first + 16, first + 18),
+      }, signal);
+      for (const change of result.corrections) {
+        const index = first + change.index;
+        const line = raw[index];
+        const field = line.contentEn ? 'contentEn' : 'contentZh';
+        output[index] = { ...line, [field]: change.text };
+        changes.push({ ...change, index });
+      }
+    }
+    signal.throwIfAborted();
+    onApply(output, raw, changes);
+    setMessage(`已校对 ${raw.length} 条字幕，修改 ${changes.length} 条。可展开对照原稿。`);
   }
 
   /** 从本机文件提取音轨，仅逐段发送音频并恢复媒体时间轴。 */
@@ -79,7 +105,12 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
       });
       signal.throwIfAborted();
       if (!output.length) throw new Error('这段音轨没有识别出语音。');
-      onApply(output);
+      onApply(output, output);
+      if (autoCheck && status?.correction) {
+        setMessage('云端转录已完成。校对中断时保留原稿。');
+        await correct(output, signal);
+        return;
+      }
       setMessage(`已生成 ${output.length} 条字幕。`);
     });
   }
@@ -101,7 +132,8 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
         items.forEach(({ index }, position) => { output[index] = { ...output[index], [destination]: result.lines[position] }; });
       }
       signal.throwIfAborted();
-      onApply(output);
+      onApply(output, lines === media.generatedCues ? media.transcript : undefined,
+        lines === media.generatedCues ? media.corrections : undefined);
       setMessage(`已翻译 ${wanted.length} 条字幕。`);
     });
   }
@@ -129,7 +161,10 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
   return <div className="media-ai-panel">
     {status && !status.transcription && <p className="muted">转录服务待配置。</p>}
     {status && !status.chat && <p className="muted">翻译与讲解服务待配置。</p>}
-    {status?.transcription && <p className="muted">点击转录会把提取的音频提交给转录服务。</p>}
+    {status?.transcription && <p className="muted">云端语音服务接收音频片段。开启校对后，DeepSeek 会收到字幕和相邻句。</p>}
+    {status?.transcription && (status.correction ?
+      <label><input type="checkbox" checked={autoCheck} disabled={busy} onChange={event => setAutoCheck(event.target.checked)} /> 转录后用 DeepSeek 校对近音词和句意</label>
+      : <p className="muted">DeepSeek 校对待配置，转录将保留原稿。</p>)}
     <div className="media-ai-actions">
       <select aria-label="音频语言" value={language} onChange={event => setLanguage(event.target.value)} disabled={busy}>
         <option value="en">英语音频</option><option value="zh">中文音频</option><option value="auto">自动识别语言</option>
@@ -140,6 +175,21 @@ export function SubtitleAI({ media, duration, lines, active, onApply }: {
         <Mic size={15} /> 自动转录
       </button>
     </div>
+    {media.transcript && <details className="media-corrections">
+      <summary>转录原稿与校对记录{media.corrections ? `（修改 ${media.corrections.length} 条）` : ''}</summary>
+      <div className="media-ai-actions">
+        {!media.corrections && <button type="button" className="media-command" disabled={busy || !status?.correction}
+          onClick={() => void run('校对中…', signal => correct(media.transcript!, signal))}>仅校对原稿</button>}
+        <button type="button" className="media-command" onClick={() => downloadFile(
+          new Blob([serializeSrt(media.transcript!, { reindex: true, contentType: 'both' })], { type: 'application/x-subrip' }),
+          media.title + '.original.srt')}>导出原稿</button>
+      </div>
+      {media.corrections?.map(change => {
+        const original = media.transcript![change.index];
+        return <p key={change.index}>第 {change.index + 1} 句　<del>{original.contentEn || original.contentZh}</del>
+          <br /><strong>{change.text}</strong><br />{change.reason}</p>;
+      })}
+    </details>}
     <div className="media-ai-actions">
       <select aria-label="译文语言" value={target} onChange={event => setTarget(event.target.value as 'zh' | 'en')} disabled={busy}>
         <option value="zh">译成中文</option><option value="en">译成英文</option>

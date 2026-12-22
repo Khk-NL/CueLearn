@@ -8,6 +8,9 @@ const subtitleExtensions = /\.(srt|vtt|ass|ssa)$/i;
 export const mediaAccept = 'video/*,audio/*,.mkv,.srt,.vtt,.ass,.ssa';
 export const subtitleAccept = '.srt,.vtt,.ass,.ssa';
 
+/** 校对只修改文字，索引始终对应原始字幕的顺序。 */
+export type CaptionCorrection = { index: number; text: string; reason: string };
+
 /** 浏览器表面拥有的本机文件，标识用于恢复进度与对应语境。 */
 export type BrowserMedia = {
   id: string;
@@ -20,6 +23,9 @@ export type BrowserMedia = {
   subtitles: File[];
   sampleCues?: SrtLine[];
   generatedCues?: SrtLine[];
+  /** 云端识别的原始字幕，仅保留在当前页面，方便校对和恢复。 */
+  transcript?: SrtLine[];
+  corrections?: CaptionCorrection[];
 };
 
 /** 把同目录、同名或带语言后缀的字幕配对给媒体文件。 */

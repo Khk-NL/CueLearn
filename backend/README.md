@@ -91,3 +91,15 @@ uv run uvicorn backend.main:app --host 127.0.0.1 --port 8012
 3. 另开终端运行 `.\start-web.cmd`，打开 http://127.0.0.1:8012 。脚本设置 CUELEARN_PB_EVENTS=1。手动启动或服务器部署时需同时加载上述迁移、设置该变量并重新登录。关闭该开关时原有账号服务和 SQLite 进度逻辑保持不变。
 4. 用新账号学第一课。收藏 context，选择回忆评分，首次选错，回看 00:07，再选“帮助理解这首诗的背景信息”。在后台 web_lesson_events 按 owner 筛选，查看 kind 为 save、review、answer、source、answer 的记录。对照两条 answer 的 result.correct 和网页报告。
 5. GET /api/task 仍从 SQLite 还原进度。POST /api/task/events 校验后向 PocketBase 追加事件，同步失败时本地事务回滚，按原请求编号重试。两库不具备跨库原子性。已有历史不回填。普通用户只能查询和追加本人记录，不能修改或删除。会话关联的 PocketBase 用户令牌保存在服务端 SQLite，退出时随会话删除。不要打包 .local、数据库、环境配置或令牌。
+
+## 转录后的字幕纠错
+
+在根目录运行 `start-web.cmd ai` 自动加载 `.local/cuelearn-ai.env`。仅在该本机文件或服务端环境变量中填写密钥。独立配置 DeepSeek 时须同时填写三个变量。
+
+- `CUELEARN_AI_CORRECT_MODEL` 为支持 JSON 输出的模型名。
+- `CUELEARN_AI_CORRECT_BASE_URL` 为 HTTPS API 根地址，程序追加 `/chat/completions`。
+- `CUELEARN_AI_CORRECT_API_KEY` 为该服务的密钥。
+
+三项全空时，仅当聊天模型名包含 deepseek（忽略大小写）才复用聊天连接。重启后登录并检查 GET /api/ai/status 的 correction，它仅表示配置就绪。
+
+POST /api/ai/correct 每批接收 1 至 16 行 lines，前后文 before 和 after 各最多 2 行。纠错模型只接收文字。返回的 corrections 包含批内从 0 开始的行号 index、建议原句 text 和理由 reason。播放器保留原时间轴。模型只能从文字推断近音错误，遇到专名或术语请对照原声核实。

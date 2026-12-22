@@ -1,14 +1,15 @@
-import { ArrowRight, Captions, ChevronDown, Clock, FileVideo, Film, FolderOpen, GraduationCap, Play } from 'lucide-react';
+import { ArrowRight, BookOpen, Captions, ChevronDown, Clock, FileVideo, Film, FolderOpen, GraduationCap, Play } from 'lucide-react';
 import type { Lesson } from '../api';
 import { mediaTime } from './files';
 import type { BrowserMedia } from './files';
 
 /** 给出第一课和本地媒体的起点，并保留最近观看和示例定位。 */
-export function LibraryHome({ lesson, library, positions, startLabel, onStart, onFiles, onFolder, onExample, onOpen }: {
+export function LibraryHome({ lesson, library, positions, startLabel, onStart, onReview, onFiles, onFolder, onExample, onOpen }: {
   lesson: Lesson;
   library: BrowserMedia[];
   positions: Record<string, number>;
   startLabel: string;
+  onReview: () => void;
   onStart: () => void;
   onFiles: () => void;
   onFolder: () => void;
@@ -19,12 +20,13 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
   return <div className="library-home">
     <section className="library-hero" aria-labelledby="library-title">
       <div className="library-intro">
-        <p className="library-kicker"><GraduationCap size={19} /> 新手第一课</p>
+        <p className="library-kicker"><GraduationCap size={19} /> 原声精听与词汇复习</p>
         <h1 id="library-title">在视频里学英语</h1>
-        <p>从一句台词开始，听原声、猜词义，再做一道题。第一次来可以直接跟着视频练习。</p>
+        <p>听到没跟上的一句，点「听懂这一句」慢听、试写、核对。遇到生词可以连同原声一起收藏。</p>
         <div className="library-actions">
-          <button type="button" className="media-command guide-start" onClick={onStart}>{startLabel} <ArrowRight size={18} /></button>
-          <button type="button" className="media-command guide-import" onClick={onFiles}><FileVideo size={18} /> 打开我的视频</button>
+          <button type="button" className="media-command guide-start" onClick={onFiles}><FileVideo size={18} /> 打开视频或音频</button>
+          <button type="button" className="media-command guide-import" onClick={onReview}><BookOpen size={18} /> 到期复习</button>
+          <button type="button" className="media-command" onClick={onStart}>{startLabel} <ArrowRight size={16} /></button>
         </div>
       </div>
       <figure className="library-cover">
@@ -44,9 +46,9 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
     </section>}
     <div className="library-options">
       <details className="library-option">
-        <summary><FolderOpen size={20} /> 用自己的视频学习 <ChevronDown size={16} /></summary>
+        <summary><FolderOpen size={20} /> 导入媒体与字幕 <ChevronDown size={16} /></summary>
         <div className="library-option-content">
-          <p>可以一起选择视频和对应的 SRT、VTT 或 ASS 字幕。文件也可以直接拖进页面，视频在本机播放。</p>
+          <p>可以一起选择视频、音频和对应的 SRT、VTT 或 ASS 字幕。文件也可以直接拖进页面，视频在本机播放。</p>
           <button type="button" className="media-command" onClick={onFolder}><FolderOpen size={16} /> 打开文件夹</button>
         </div>
       </details>
