@@ -21,9 +21,10 @@ from backend.accounts import (
     account_key, check_password, reset_account,
 )
 from backend.ai_provider import WebAI
-from backend.lesson import LESSON, QUESTIONS, SAMPLES, lesson_media, public_question
+from backend.lesson import LESSON, QUESTIONS, SAMPLES, lesson_media, public_lesson, public_question
 from backend.media_learning import media_router
 from backend.notebooks import notebook_router
+from backend.samples import sample_router
 from backend.lesson_events import publish_event
 from backend.storage import WebStorage
 from backend.subtitle_ai import subtitle_ai_router
@@ -169,9 +170,7 @@ def create_app(
             raise HTTPException(401, "请先登录。")
         return owner
 
-    from backend.samples import sample_router
-    from backend.lesson import SAMPLES
-    sample_routes = sample_router(ROOT / "resources" / "samples", SAMPLES)
+    sample_routes = sample_router(Path(os.environ.get("CUELEARN_SAMPLE_DIR", ROOT / "resources" / "samples")), SAMPLES)
     api.include_router(sample_routes)
     api.include_router(media_router(storage, session, ROOT / "resources" / "dictionary.sqlite"))
     api.include_router(subtitle_ai_router(ai, session))
@@ -253,15 +252,19 @@ def create_app(
 
     def requested_lesson(request: Request) -> dict:
         """只接受示例目录中的课程，历史或未知选择仍使用默认课程。"""
-        sample_id = request.cookies.get("cuelearn_sample", "")
+        sample_id = request.query_params.get("lesson", "").removeprefix("sample:")
+        if sample_id == LESSON["id"]:
+            return {**LESSON, "samples": lesson_media().get("samples", [])}
         selected = next((sample for sample in SAMPLES if sample["id"] == sample_id), None)
+        if sample_id and selected is None:
+            raise HTTPException(404, "没有这个样例。")
         return lesson_media(selected)
 
     @api.get("/api/task")
     def task(request: Request, owner: Annotated[str, Depends(session)]) -> dict:
         lesson = requested_lesson(request)
         with storage.connect() as db:
-            return {"lesson": lesson, "state": lesson_state(storage.events(db, owner, lesson["id"]), lesson),
+            return {"lesson": public_lesson(lesson), "state": lesson_state(storage.events(db, owner, lesson["id"]), lesson),
                     "browserProfile": owner}
 
     @api.post("/api/task/events")

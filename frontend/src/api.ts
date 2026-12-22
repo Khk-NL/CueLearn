@@ -18,7 +18,7 @@ export type Progress = {
   nextStep: string;
 };
 /** 服务端只为当前任务返回练习状态；目录样例不携带个人进度。 */
-export type Task = { lesson: Lesson; state?: Progress; browserProfile: string };
+export type Task = { lesson: Lesson; state: Progress; browserProfile: string };
 /** 页面可提交的事件输入。 */
 export type Action =
   | { kind: 'save' }

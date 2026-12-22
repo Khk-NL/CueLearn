@@ -44,7 +44,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   const [fileLines, setFileLines] = useState<SrtLine[]>([]);
   const [sampleLines, setSampleLines] = useState(media.sampleCues ?? []);
   const [showAI, setShowAI] = useState(false);
-  const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : sampleLines);
+  const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : sampleLines) ?? [];
   const [clip, setClip] = useState<ListeningClip>();
   const [loop, setLoop] = useState<SrtLine>();
   const [error, setError] = useState('');

@@ -213,7 +213,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
       <nav aria-label="媒体工作台">
         <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
         {view !== 'review' && <button type="button" onClick={() => changeView('review')}><BookOpen size={17} /> 复习生词</button>}
-        <button type="button" onClick={onCourse}><GraduationCap size={17} /> 新手第一课</button>
+        <button type="button" onClick={() => onCourse()}><GraduationCap size={17} /> 新手第一课</button>
         <details className="media-nav-menu">
           <summary><BookOpen size={17} /> 我的学习 <ChevronDown className="media-nav-chevron" size={14} /></summary>
           <div className="media-nav-group">

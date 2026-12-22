@@ -137,7 +137,7 @@ def sample_router(directory: Path, samples: list[dict]) -> APIRouter:
         if sample is None:
             raise HTTPException(404, "没有这个示例。")
         if kind == "captions":
-            return Response("\n\n".join(
+            return Response("WEBVTT\n\n" + "\n\n".join(
                 f"{cue['id']}\n{_stamp(cue['seconds'])} --> {_stamp(cue['end'])}\n{escape(cue['text'])}"
                 for cue in sample["cues"]) + "\n", media_type="text/vtt; charset=utf-8")
         if kind == "poster" and sample.get("poster"):
@@ -146,8 +146,6 @@ def sample_router(directory: Path, samples: list[dict]) -> APIRouter:
             raise HTTPException(404, "没有这个示例资源。")
         if kind == "media" and sample.get("archive"):
             try:
-                if request.method == "HEAD":
-                    return Response(media_type="video/mp4")
                 return FileResponse(unpack_sample(directory, sample, kind, cache), media_type="video/mp4")
             except subprocess.TimeoutExpired as error:
                 raise HTTPException(504, "示例视频解压超时，请稍后重试。") from error

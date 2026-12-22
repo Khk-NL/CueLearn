@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Captions, Check, CircleHelp, ClipboardList, LogOut, Play, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 import { ApiError, request } from './api';
-import type { Action, Answer, Cue, Lesson, Rating, Task } from './api';
+import type { Action, Answer, Cue, Progress, Rating, Task } from './api';
 import './style.css';
 import { AccountPage, readMailLink } from './account';
 import { MediaLibrary } from './media/library';
@@ -187,7 +187,7 @@ function Report({ state, cues, onBack }: { state: Progress; cues: Cue[]; onBack:
 /** 串联视频、练习与报告，并在重试时复用操作编号。 */
 function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
   task: Task; report: boolean; onRoute: (route: CourseRoute) => void;
-  onProgress: (state: Progress) => void; signOut: () => void; onLibrary: () => void;
+  onProgress: (task: Task) => void; signOut: () => void; onLibrary: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -205,33 +205,30 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
   const selected = options.some(sample => sample.id === lesson.id) ? lesson : options[0];
   const [choice, setChoice] = useState(selected.id);
   const activeRef = useRef(selected.id);
-  const completed = useRef<string | null>(null);
-  const quiz = state?.question && lesson.questions?.find(question => question.id === state.question?.id);
+  const quiz = state?.question;
   const step: CourseStep = selectedStep ?? (!state?.saved ? 'watch' : !state.reviews.length ? 'recall' : 'quiz');
 
   /** 只把对应任务的保存结果交给当前样例，旧任务不能覆盖新界面。 */
-  function onProgress(result: Task) {
+  function applyProgress(result: Task) {
     if (result.lesson.id !== activeRef.current || !result.state) return;
     setLoaded(result);
     setChoice(result.lesson.id);
+    onProgress(result);
   }
 
   /** 切到目录内的另一份样例，选择随地址保留；个人记录只认服务端返回。 */
   async function chooseSample(id: string) {
     const previous = activeRef.current;
     if (busy || loading || id === previous) return;
-    const cookie = `cuelearn_sample=${encodeURIComponent(id)}; Path=/api; SameSite=Strict`;
-    document.cookie = cookie;
     setLoading(true); setError(''); pending.current = null; setSelectedStep(undefined);
     try {
-      const result = await request<Task>('task');
+      const result = await request<Task>('task?lesson=' + encodeURIComponent(id));
       if (!result.state) throw new ApiError(502, '服务器未返回样例练习，请刷新重试。');
       const address = new URL(location.href);
-      address.hash = `sample=${encodeURIComponent(result.lesson.id.replace(/^sample:/, ''))}`;
+      address.searchParams.set('lesson', result.lesson.id);
       history.replaceState(null, '', address);
       activeRef.current = result.lesson.id;
-      setLoaded(result); setChoice(result.lesson.id); video.current?.pause();
-      completed.current = null;
+      applyProgress(result); video.current?.pause();
     } catch (cause) {
       setChoice(previous);
       if (cause instanceof ApiError && cause.status === 401) signOut();
@@ -269,11 +266,10 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
     if (!retry || pending.current?.signature !== signature) pending.current = { action, signature, requestId: crypto.randomUUID() };
     const requestId = pending.current!.requestId;
     try {
-      const result = await request<Task>('task/events', 'POST', { ...action, request_id: requestId });
-      if (result.lesson.id !== sendLessonId) throw new ApiError(409, '样例已切换，请回到当前样例重新提交。');
-      if (!result.state) throw new ApiError(502, '服务器未返回当前样例的进度，请刷新重试。');
+      const result = await request<Progress>('task/events?lesson=' + encodeURIComponent(sendLessonId), 'POST', { ...action, request_id: requestId });
+      if (activeRef.current !== sendLessonId) return;
       if (report && pending.current?.requestId !== requestId) return;
-      onProgress(result);
+      applyProgress({ ...task, lesson, state: result });
       pending.current = null;
       if (action.kind === 'save') video.current?.pause();
       if (action.kind !== 'source') {
@@ -393,7 +389,7 @@ function Workspace({ task, report, onRoute, onProgress, signOut, onLibrary }: {
           </section> : step === 'recall' ?
             <Recall key={state.reviews.length} task={{ ...task, lesson, state }} busy={locked}
               onRate={(rating, duration_ms) => void record({ kind: 'review', rating, duration_ms })} /> :
-            <Quiz key={`${lesson.id}-${state.answers.length}`} task={{ ...task, lesson, state: { ...state, question: state.question && { ...state.question, ...(lesson.questions?.find(question => question.id === state.question?.id) ?? {}) } } }} busy={locked} onAction={action => void record(action)}
+            <Quiz key={`${lesson.id}-${state.answers.length}`} task={{ ...task, lesson, state }} busy={locked} onAction={action => void record(action)}
               onSource={(cue, question) => void source(cue, question)} onReport={() => onRoute('#report')} />}
         </div>
       </div>
@@ -411,7 +407,7 @@ function App() {
   useEffect(() => {
     if (openedMailLink) return;
     const controller = new AbortController();
-    request<Task>('task', 'GET', undefined, controller.signal).then(setTask).catch(cause => {
+    request<Task>('task' + location.search, 'GET', undefined, controller.signal).then(setTask).catch(cause => {
       if (controller.signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) setTask(null);
       else setBootError(message(cause));
@@ -441,20 +437,25 @@ function App() {
   </main>;
   if (!task) return <AccountPage onLogin={setTask} />;
   const course = hash === '#course' || hash === '#report';
-  const hashSample = hash.startsWith('#sample=') ? decodeURIComponent(hash.slice('#sample='.length)) : '';
   const progress = task.state;
-  const onCourse = task.lesson.samples?.find(sample => sample.id === task.lesson.id) ?? task.lesson.samples?.[0] ?? task.lesson;
   return <>
     <div hidden={course}><MediaLibrary key={task.browserProfile} profile={task.browserProfile} lesson={task.lesson}
       startLabel={progress && courseComplete(progress) ? '查看本课报告' : progress?.saved ? '继续语境训练' : '开始语境训练'}
       onStart={() => navigate(progress && courseComplete(progress) ? '#report' : '#course')}
       visible={!course} onCourse={id => {
-        if (id && id !== onCourse.id) document.cookie = `cuelearn_sample=${encodeURIComponent(id)}; Path=/api; SameSite=Strict`;
-        const next = (task.lesson.samples ?? [task.lesson]).find(sample => sample.id === id);
-        navigate(next ? `#sample=${encodeURIComponent(next.id)}` : '#course');
+        if (!id) { navigate('#course'); return; }
+        void request<Task>('task?lesson=' + encodeURIComponent(id))
+          .then(result => {
+            const address = new URL(location.href);
+            address.searchParams.set('lesson', result.lesson.id);
+            history.replaceState(null, '', address);
+            setTask(result); navigate('#course');
+          })
+          .catch(cause => { if (cause instanceof ApiError && cause.status === 401) setTask(null); else setBootError(message(cause)); });
       }} onSignOut={() => setTask(null)} /></div>
-    {course && <Workspace key={hashSample} task={hashSample ? { ...task, lesson: onCourse.samples ?? [onCourse] } : task} report={hash === '#report'} onRoute={navigate}
-      onProgress={result => setTask(result)}
+    {bootError && <p className="wrap notice error" role="alert">{bootError}</p>}
+    {course && <Workspace key={task.lesson.id} task={task} report={hash === '#report'} onRoute={navigate}
+      onProgress={setTask}
       signOut={() => setTask(null)} onLibrary={() => navigate('')} />}
   </>;
 }

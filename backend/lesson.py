@@ -5,12 +5,12 @@ from pathlib import Path
 from backend.samples import load_samples
 
 SAMPLES = load_samples(Path(os.environ.get("CUELEARN_SAMPLE_DIR", Path(__file__).resolve().parents[1] / "resources" / "samples")))
-SAMPLE = {**SAMPLES[0], "id": f"sample:{SAMPLES[0]['id']}", "samples": SAMPLES} if SAMPLES else {}
+DEFAULT_SAMPLE = next((sample for sample in SAMPLES if sample["id"] == "ted-to-dont"), SAMPLES[0] if SAMPLES else None)
 
 
 def lesson_media(sample: dict | None = None) -> dict:
     """按请求固定选中的样例；浏览器只通过媒体、封面与字幕路由访问内容。"""
-    selected = sample or (SAMPLES[0] if SAMPLES else None)
+    selected = sample or DEFAULT_SAMPLE
     if selected is None:
         return LESSON
     return {
@@ -19,12 +19,12 @@ def lesson_media(sample: dict | None = None) -> dict:
         "poster": f"/api/samples/{selected['id']}/poster",
         "video": f"/api/samples/{selected['id']}/media",
         "captions": f"/api/samples/{selected['id']}/captions",
-        "samples": [{**item, "poster": f"/api/samples/{item['id']}/poster",
+        "samples": [{**item, "id": f"sample:{item['id']}", "poster": f"/api/samples/{item['id']}/poster",
                      "video": f"/api/samples/{item['id']}/media",
                      "captions": f"/api/samples/{item['id']}/captions"} for item in SAMPLES],
     }
 
-LESSON = SAMPLE or {
+LESSON = {
     "id": "context-v1",
     "title": "在句子里理解 context",
     "video": "/media/context.mp4",
@@ -66,14 +66,22 @@ LEGACY_QUESTIONS = (
         ],
     },
 )
-QUESTIONS = (*SAMPLES[0].get("questions", ()), *LEGACY_QUESTIONS) if SAMPLES else LEGACY_QUESTIONS
+QUESTIONS = LEGACY_QUESTIONS
 
 
 def public_question(stage: int, lesson: dict | None = None) -> dict:
     """作答前只返回当前课程题目的题干和选项。"""
     questions = (lesson or LESSON).get("questions", QUESTIONS)
-    if stage < len(questions):
-        question = questions[stage]
-        return {key: question[key] for key in ("id", "prompt", "options")}
-    question = next(q for q in QUESTIONS if q["id"] == lesson["questions"][stage]["id"])
-    return {key: question[key] for key in ("id", "prompt", "options")}
+    first = questions[0]
+    retry_id = first["id"].removesuffix("-first") + "-retry"
+    question = first if stage == 0 else next((item for item in questions if item["id"] == retry_id), questions[1])
+    return {key: question[key] for key in ("id", "prompt", "options", "cueId")}
+
+
+def public_lesson(lesson: dict) -> dict:
+    """只发布播放器和练习页所需的字段，保留判分和本机路径在后端。"""
+    keys = ("id", "title", "video", "poster", "captions", "cues", "word", "hint", "meaning")
+    result = {key: lesson[key] for key in keys}
+    if lesson.get("samples"):
+        result["samples"] = [public_lesson(item) for item in [*lesson["samples"], LESSON]]
+    return result
