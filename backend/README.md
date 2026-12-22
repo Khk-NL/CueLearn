@@ -31,7 +31,7 @@
 | `CUELEARN_AI_CHAT_MODEL` | 支持 `/chat/completions` 和 JSON 对象输出的模型，用于翻译、讲解、笔记本问答、摘要和测验 |
 | `CUELEARN_AI_TRANSCRIBE_MODEL` | 支持 `/audio/transcriptions` 并返回带开始和结束时间的 `segments` 的模型 |
 | `CUELEARN_AI_TRANSCRIBE_FORMAT` | 默认 `verbose_json`。使用支持的分说话人模型时设为 `diarized_json`，网页使用其中的时间轴和文本 |
-| `CUELEARN_AI_TRANSCRIBE_BASE_URL`、`CUELEARN_AI_TRANSCRIBE_API_KEY` | 语音和文字使用独立服务时可覆盖对应的公共配置 |
+| `CUELEARN_AI_TRANSCRIBE_BASE_URL`、`CUELEARN_AI_TRANSCRIBE_API_KEY` | 使用不同服务地址时，必须填写对应的语音密钥。语音服务可使用 VPS 上兼容该接口的 Whisper 服务 |
 
 聊天和转录分别由对应的模型名称启用。留空时，网页照常播放、管理字幕、保存字幕资料和手写笔记。填写后可以用「示例视频」验证转录、翻译和讲解，再将字幕加入笔记本验证引用。
 

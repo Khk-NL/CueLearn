@@ -45,9 +45,12 @@ class WebAI:
         name = os.getenv(model_variable, "").strip()
         if not name:
             return None
-        base = (os.getenv(override + "BASE_URL", "") if override else "") or os.getenv("CUELEARN_AI_BASE_URL", "")
-        key = (os.getenv(override + "API_KEY", "") if override else "") or os.getenv("CUELEARN_AI_API_KEY", "")
-        base = base.strip().rstrip("/")
+        shared_base = os.getenv("CUELEARN_AI_BASE_URL", "").strip().rstrip("/")
+        shared_key = os.getenv("CUELEARN_AI_API_KEY", "").strip()
+        base = (os.getenv(override + "BASE_URL", "").strip().rstrip("/") if override else "") or shared_base
+        key = (os.getenv(override + "API_KEY", "").strip() if override else "") or shared_key
+        if shared_base and urlsplit(base).netloc.lower() != urlsplit(shared_base).netloc.lower() and key == shared_key:
+            raise ValueError(f"{model_variable} 使用独立服务，请配置专用密钥，避免跨站发送聊天密钥。")
         host = urlsplit(base)
         if not key.strip() or not host.hostname or host.username or host.password or host.query or host.fragment or (
             host.scheme != "https" and not (host.scheme == "http" and host.hostname in ("localhost", "127.0.0.1", "::1"))
