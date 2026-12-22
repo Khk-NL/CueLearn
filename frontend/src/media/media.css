@@ -377,3 +377,5 @@
 .media-corrections { max-height: 185px; overflow: auto; overflow-wrap: anywhere; padding: 8px; margin-bottom: 8px; background: #fff6d7; border-radius: 8px; }
 .media-corrections summary { cursor: pointer; font-weight: 600; }
 .media-corrections .media-ai-actions { margin-top: 8px; }
+
+.browser-track-status { margin: 0; padding: 7px 14px; font-size: .83rem; color: #604d30; background: #fff7da; }

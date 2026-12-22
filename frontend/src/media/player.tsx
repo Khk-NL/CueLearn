@@ -84,6 +84,8 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
   const [src, setSrc] = useState('');
   const [time, setTime] = useState(startAt);
   const [duration, setDuration] = useState(0);
+  const [frame, setFrame] = useState<{ width: number; height: number }>();
+  const audioOnly = frame ? frame.width === 0 : media.audio;
   const [paused, setPaused] = useState(true);
   const [mute, setMute] = useState(false);
   const [volume, setVolume] = useState(preferences.volume);
@@ -232,7 +234,7 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
     <div className="browser-player-grid">
       <div className="browser-stage" ref={stage} tabIndex={0} aria-label="播放与字幕控制">
         <div className="browser-screen">
-          {media.audio && <div className="browser-audio" aria-hidden="true">
+          {audioOnly && <div className="browser-audio" aria-hidden="true">
             <span><Music2 size={17} /> {clip ? '单句精听' : '音频学习'}</span>
             <strong>{clip ? (paused ? '听到了哪些词？' : '专心听这一段') :
               (captionMode !== 'off' && current && (captionMode === 'zh' ? current.contentZh : current.contentEn))
@@ -240,16 +242,18 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             <small>{clip ? mediaTime(clip.start) + ' 至 ' + mediaTime(clip.end) : mediaTime(time) + ' / ' + mediaTime(duration)}</small>
           </div>}
           <video ref={video} src={media.sample ?? (src || undefined)} poster={media.poster} playsInline preload="metadata"
-            className={media.audio ? 'browser-audio-media' : undefined} aria-label={media.title}
+            className={audioOnly ? 'browser-audio-media' : undefined} aria-label={media.title}
             onClick={toggle}
-            onError={() => setScreenError('浏览器无法解码该媒体。请尝试 MP4、WebM 或常见音频格式。')}
+            onError={() => setScreenError('浏览器无法解码此文件。如果能在本机播放器看到画面，请尝试转成 H.264 视频、AAC 音频的 MP4。')}
             onLoadedMetadata={event => {
               const player = event.currentTarget;
+              setFrame({ width: player.videoWidth, height: player.videoHeight });
               player.volume = volume;
               player.playbackRate = speed;
               setDuration(Number.isFinite(player.duration) ? player.duration : 0);
               seek(startAt);
             }}
+            onResize={event => setFrame({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })}
             onPlaying={() => setPaused(false)} onPause={() => setPaused(true)}
             onTimeUpdate={event => {
               const player = event.currentTarget;
@@ -263,9 +267,14 @@ export function BrowserPlayer({ media, startAt, visible, preferences, onBack, on
             }}
             onSeeked={event => { if (!clip) onPosition(event.currentTarget.currentTime); }}
             onVolumeChange={event => { setMute(event.currentTarget.muted); setVolume(event.currentTarget.volume); }} />
-          {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label={media.audio ? "播放音频" : "播放视频"}><Play size={27} fill="currentColor" /></button>}
+          {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label={audioOnly ? "播放音频" : "播放视频"}><Play size={27} fill="currentColor" /></button>}
         </div>
         {screenError && <p role="alert" className="media-alert">{screenError}</p>}
+        {!clip && frame && !screenError && <p className="browser-track-status" role="status">
+          {frame.width ? `视频轨　${frame.width} × ${frame.height} · 原文件播放`
+            : media.audio ? '当前文件以音频播放。要显示画面，请打开带视频轨的原版文件。'
+            : '浏览器未读到可播放的视频轨。若文件确实有画面，请尝试转换编码。'}
+        </p>}
         {!clip && <div className="browser-controls">
           <input type="range" min="0" step=".01" max={duration || 1} value={Math.min(time, duration)}
             aria-label="播放进度" disabled={!duration} onChange={event => seek(Number(event.target.value))} />
