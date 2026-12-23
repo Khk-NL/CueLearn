@@ -1,55 +1,125 @@
-# CueLearn
+[![CueLearn · Learn English in context](docs/readme/cover.svg)](#从一句话开始)
 
-CueLearn 是面向本机视频的英语学习应用，提供桌面端和浏览器端。浏览器端可以打开本机音视频和字幕并逐句学习。桌面端还支持边看视频边查词、收藏带原句和时间点的生词、按间隔复习，以及从学习笔记本中的引用跳回视频。
+<p align="center">
+  <strong>中文</strong>　 /　 <a href="README.en.md">English</a>
+</p>
 
-项目由梁、郑、李、肖、严组成的课程小组开发。项目以 [GNU AGPLv3](LICENSE) 发布，来源和第三方资源说明见 [开源使用说明](OPEN_SOURCE_USAGE.md)。
+<p align="center">
+  <strong>用你喜欢的视频练英语。收藏一个词，复习时再听见它出现的那句话。</strong>
+</p>
 
-## 已实现的功能
+<p align="center">
+  <a href="#从一句话开始">学习体验</a>　·　<a href="#启动网页版">启动网页版</a>　·　<a href="#启动桌面版">启动桌面版</a>　·　<a href="#开发与课程资料">开发文档</a>　·　<a href="LICENSE">AGPLv3</a>
+</p>
 
-- 本地视频播放、字幕显示与跳转、查词和本地收藏。
-- PocketBase 账号与按用户隔离的生词、复习记录、笔记本和测验数据。首次登录可选择导入本地词表；本地原数据保留。
-- 记录收藏时的字幕原句、视频指纹和时间点；从复习卡片播放原声语境。复习排程使用 `ts-fsrs`，从每次作答记录重建到期时间。
-- 为笔记本选择带字幕的视频；对所选资料提问、生成摘要和四选一测验，保存手写笔记。回答及题目带可点击的字幕出处。
+![CueLearn 网页媒体库，左侧可打开本地视频，右侧可播放 context 短课](docs/readme/library.png)
 
-视频与字幕文件始终留在本机。PocketBase 保存媒体指纹和必要的引用信息；换设备后需要重新关联本机视频。AI 功能需要使用者自行配置可用的模型服务，仓库不包含远程地址或密钥。
+## 从一句话开始
 
-## 开始使用
+> Words are easier to remember in **context**.
+>
+> 把单词放进**语境**里，更容易记住。
 
-1. 安装 Node.js 22、Yarn 1 和 [PocketBase](https://pocketbase.io/docs/) 0.40 系列。
-2. Windows 下可将 `pocketbase.exe` 放在仓库根目录或 `.local/pocketbase/`，运行 `start-pocketbase.cmd`。脚本从 8090 起自动选择空闲端口，显示实际服务地址，并使用仓库的 `pb_migrations/`。
-3. 运行 `yarn install --frozen-lockfile` 和 `yarn start`。首次启动会执行原项目的资源下载脚本。
-4. 打开「语境学习」，将 PocketBase 地址设为脚本显示的地址，注册普通学习账号或登录。PocketBase 管理员账号只用于管理后台。首次登录可选择导入本机已有生词。
+第一次打开 CueLearn，可以直接用媒体库里的 **「在句子里理解 context」** 试一遍。先听原声，按顺序选出听到的词，再切到「查看字幕」核对。漏听了哪个词，就回到那一句慢速重听。
 
-播放器中的视频和字幕文件不会上传到 PocketBase。问答和测验调用应用已有的 AI 服务设置；在「设置 → 服务与资源」填写自己的接口地址、模型和密钥。远程 PocketBase 地址由用户自行设置。
+![听力排序练习，已选中 Words are easier to，剩余三个空位](docs/readme/player.png)
 
-产品定位与复用路线见 [产品定位与开源复用路线](docs/product-positioning.md)；配置、演示流程及验证状态见 [课程学习开发说明](docs/course-learning.md)。开源与上游同步说明见 [开源使用说明](OPEN_SOURCE_USAGE.md)。
+| 你想做什么 | 在 CueLearn 里怎么做 |
+| :--- | :--- |
+| 听清一句台词 | 打开本地音视频，配上 SRT、VTT 或 ASS 字幕。点击字幕跳转，单句循环或调慢语速。 |
+| 记住这个词的用法 | 点英文字幕查词。收藏时一起保存原句和时间点，到期复习时可以重听原声。 |
+| 检查自己是否听懂 | 用选词、排序和语境小测练习。进入「语境训练」后，还能在学习报告里回看作答记录。 |
+| 整理一节课 | 把字幕加入笔记本，写下疑问。配置 AI 后可生成摘要、提问或做四选一测验，点击引用回到原片。 |
 
-小组成员从 `main` 创建功能分支并通过 PR 协作，具体步骤见 [小组协作开发指南](docs/team-development.md)。
+## 启动网页版
 
-## 课程代码结构
+以下步骤适用于 **Windows PowerShell**。仓库已包含构建好的网页、离线词典和 `context` 短课，体验这节课无需 AI 密钥。自行构建或在其他系统上运行，请看[网页版说明](backend/README.md)。
 
-现有桌面源码已从 `src/` 整体移入 `app/desktop/`，播放器、React 界面、IPC、主进程服务和原有测试都在该目录中；构建配置与 `@/` 别名已同步调整。构建工具和资源仍位于仓库根目录，原启动命令继续从根目录执行。
+**1 · 准备环境**　安装 [uv](https://docs.astral.sh/uv/) 和 [PocketBase 0.40.4](https://github.com/pocketbase/pocketbase/releases/tag/v0.40.4)。项目使用 Python 3.11 或更高版本。
 
-课程要求的 `app/models.py`、`app/storage.py`、`app/main.py` 已实现本机 Python API，提供生词、复习、独立行为事件与 SQLite 报表。`tests/test_api.py` 覆盖成功、404、422、真实落库与统计；2026-10-22 在 uv 锁定环境与 Python 3.12.14 下执行 `uv run pytest -v`，**125 项通过，用时19.41秒，无警告或跳过**。测试使用临时库，根目录 `learn.db` 在运行前后均不存在。
+```powershell
+git clone https://github.com/Khk-NL/CueLearn.git
+cd CueLearn
+uv sync --locked
+```
 
-该课程服务保留独立 SQLite 分析副本，不替代 PocketBase。桌面已接入收藏、复习的匿名采集及可见作答计时；在「语境学习」填写本机课程服务地址后启用，留空关闭。仅适合可信本机演示。梁负责 API 测试与统计验证，肖负责接口，李负责模型，郑负责存储报表，严负责桌面采集。接口和启动方式见[课程接口说明](docs/course-api.md)；本轮审查与修复见[后端审查与测试验收](project-docs/后端审查与测试验收.md)，分工见[本周后端任务与分工](project-docs/本周后端任务与分工.md)。
+**2 · 启动账号服务**　把 `pocketbase.exe` 放到仓库根目录或 `.local/pocketbase/`，运行以下命令并保留窗口。
 
-## 开发检查
+```powershell
+.\start-pocketbase.cmd web
+```
 
-浏览器端登录后进入媒体库，可选择内置示例或自己的视频学习，各示例分别记录收藏、复习与答题进度。示例库随仓库发布的是 Zstandard 压缩的视频，不随网页初始加载解压：首次播放该示例时才解压到本机缓存，校验 SHA-256 后再交给播放器，后续播放复用缓存。请在运行网页版的机器上安装 `zstd`（例如 Windows 的 Zstandard 发行版，Debian/Ubuntu 的 `zstd` 包）；未安装时返回明确的资源错误。缓存位置由 `CUELEARN_SAMPLE_CACHE` 指定，默认位于系统临时目录的 `cuelearn-samples`。构建和本机启动见 [网页版说明](backend/README.md)。
+首次运行时，打开终端输出的安装链接创建管理员，再在后台的 `users` 集合创建一个普通学习账号。
 
-Windows 本机可双击根目录 `start-cuelearn.cmd` 启动原有桌面前端。启动器明确使用 Node 22 和 Yarn Classic，避免某些 Corepack 包装命令固定使用系统 Node 24；依赖、原生模块和 SDK 排查见 [桌面启动说明](docs/desktop-startup.md)。
+**3 · 打开媒体库**　在仓库根目录另开一个终端，运行以下命令。
 
-应用沿用 React → Electron IPC → 主进程服务的分层。常用检查命令为 `node_modules\.bin\tsc.cmd --noEmit`、`yarn lint` 和 `yarn test:run`。远程 PocketBase 与 AI 服务尚待使用者配置，不能视作已经过实机验收。
+```powershell
+.\start-web.cmd
+```
 
-## 开源
+打开 [127.0.0.1:8012](http://127.0.0.1:8012)，用**普通学习账号**登录，点击推荐视频即可练习。
 
-本项目基于 [solidSpoon 的原项目](https://github.com/solidSpoon/DashPlayer)继续开发，保留其 GNU AGPLv3 许可及原有版权信息。CueLearn 的修改也按仓库中的 [LICENSE](LICENSE) 发布。
+<details>
+<summary><strong>想用自己的视频，或增加更多示例？</strong></summary>
 
-内置离线词典数据基于 [ECDICT](https://github.com/skywind3000/ECDICT) 常用词子集构建，ECDICT 采用 MIT 许可；复习排程使用 MIT 许可的 [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)。具体来源与使用要求见 [开源使用说明](OPEN_SOURCE_USAGE.md)。
+在媒体库选择「打开视频或音频」。重新打开浏览器后，可能需要再次选择原文件，才能从上次的位置继续播放。
 
-## 课程交互原型
+仓库还提供计算、成功和氧气三个主题的[字幕与题目](resources/samples)。这三段原片需要自行准备。安装 FFmpeg 后，按[脚本中的文件名前缀](scripts/prepare_web_samples.py)整理有权使用的 MP4，再运行以下命令并重启 Web 服务。
 
-解压根目录 `CueLearn-学习原型.zip` 后打开其中的 `index.html`，可离线演示目标、视频语境、复习纠错、来源核对、测验与学习评价。根目录保留临时HTML/CSS和4张PNG；原有Electron入口未覆盖。原型使用合成数据，详见 [原型交付说明](docs/prototype-delivery.md)。
+```powershell
+uv run python scripts/prepare_web_samples.py "D:\Videos"
+```
 
-最新课程成果：[业务后端改造与数据采集交付报告（2026-10-29）](project-docs/业务后端改造与数据采集交付报告.md)，整合组员PR并通过127项后端测试。
+</details>
+
+## 启动桌面版
+
+安装 **Node.js 22、Yarn Classic 1.x** 和 PocketBase。在仓库根目录运行 `.\start-pocketbase.cmd`（不带 `web`），另开终端运行以下命令。
+
+```powershell
+yarn install --frozen-lockfile
+yarn start
+```
+
+首次启动会下载资源。进入「语境学习」，填入终端显示的 PocketBase 地址，注册或登录普通账号。Windows 也可使用 [桌面启动器](start-cuelearn.cmd)，原生模块和 SDK 问题见[桌面启动说明](docs/desktop-startup.md)。
+
+> [!NOTE]
+> 两个启动脚本默认使用不同的数据目录。网页版的账号和进度不会自动出现在桌面版。
+
+## 媒体与数据
+
+- **视频**在本机播放。收藏会记录媒体指纹、标题、字幕原句和时间点。换设备后需要重新关联本地文件。
+- **AI 服务**会收到完成任务所需的内容。自动转录会发送音频片段，翻译、纠错和笔记本问答会发送相关文本。使用敏感素材前，请先检查服务配置。
+- **密钥**只放在本机或服务端。网页版按[配置说明](backend/README.md)填写 `.local/cuelearn-ai.env`，用 `.\start-web.cmd ai` 启动。桌面版在「设置 → 服务与资源」中配置。
+
+## 开发与课程资料
+
+| 入口 | 主要内容 |
+| :--- | :--- |
+| [Web 客户端](frontend/src) · [Web 服务](backend) | React、Vite、FastAPI。PocketBase 管理账号，SQLite 保存课程进度。 |
+| [桌面应用](app/desktop) · [架构约定](docs/architecture-guidelines.md) | Electron、React、IPC 与主进程服务。 |
+| [课程 API](docs/course-api.md) · [数据模型](project-docs/业务模型与数据存储设计.md) | 独立的本机 SQLite 分析库，记录收藏、复习和学习事件。仅用于可信本机环境。 |
+
+<details>
+<summary><strong>构建、测试与课程交付记录</strong></summary>
+
+在仓库根目录安装依赖后，按修改范围选择命令。
+
+| 任务 | 命令 |
+| :--- | :--- |
+| 构建网页 | `yarn web:build` |
+| 网页热更新（先启动 8012 服务） | `yarn web:dev` |
+| 桌面端检查 | `yarn lint` · `yarn test:run` |
+| Python 测试 | `uv run pytest -v` |
+
+- [产品定位](docs/product-positioning.md) · [课程学习开发说明](docs/course-learning.md) · [小组协作指南](docs/team-development.md)
+- [离线交互原型](CueLearn-学习原型.zip)使用合成数据。解压后打开 `index.html`，详见[原型交付说明](docs/prototype-delivery.md)。
+- [后端分工](project-docs/本周后端任务与分工.md) · [测试验收](project-docs/后端审查与测试验收.md) · [数据采集交付报告](project-docs/业务后端改造与数据采集交付报告.md)
+
+</details>
+
+## 致谢与许可
+
+CueLearn 由梁、郑、李、肖、严组成的课程小组基于 [solidSpoon / DashPlayer](https://github.com/solidSpoon/DashPlayer) 继续开发，保留上游版权声明，按 [GNU AGPLv3](LICENSE) 发布。
+
+离线词典取自 [ECDICT](https://github.com/skywind3000/ECDICT) 常用词子集，间隔复习使用 [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)。两者均采用 MIT 许可，详见[开源使用说明](OPEN_SOURCE_USAGE.md)。
