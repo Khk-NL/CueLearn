@@ -133,8 +133,26 @@ export function LearningCue({ media, line, english, chinese, onSelectWord }: {
   </>;
 }
 
+type SavedPage = { items: LearningItem[]; next: number | null };
+
+/** 只缓存当前登录会话的第一页，展开菜单和切页共用请求。 */
+export function createSavedPages() {
+  const pages = new Map<ItemKind, { at: number; data: Promise<SavedPage> }>();
+  return {
+    load(kind: ItemKind) {
+      const hit = pages.get(kind);
+      if (hit && Date.now() - hit.at < 30000) return hit.data;
+      const data = request<SavedPage>('media/items?kind=' + kind);
+      pages.set(kind, { at: Date.now(), data });
+      void data.catch(() => { if (pages.get(kind)?.data === data) pages.delete(kind); });
+      return data;
+    },
+    clear: () => pages.clear(),
+  };
+}
+
 /** 浏览并删除自己的收藏，点击回放时定位到关联的本机媒体。 */
-export function SavedLearning({ kind, onPlay, startReview = false }: { kind: ItemKind; startReview?: boolean; onPlay: (entry: LearningItem) => void }) {
+export function SavedLearning({ kind, pages, onPlay, startReview = false }: { kind: ItemKind; pages: ReturnType<typeof createSavedPages>; startReview?: boolean; onPlay: (entry: LearningItem) => void }) {
   const [items, setItems] = useState<LearningItem[]>();
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -144,14 +162,12 @@ export function SavedLearning({ kind, onPlay, startReview = false }: { kind: Ite
   const pending = useRef<{ id: number; rating: Rating; key: string } | undefined>(undefined);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const path = 'media/items?kind=' + kind;
-    void request<{ items: LearningItem[]; next: number | null }>(path, 'GET', undefined, controller.signal)
-      .then(data => { setItems(data.items); setNext(data.next); }, cause => {
-        if (!controller.signal.aborted) setError(learningError(cause));
-      });
-    return () => controller.abort();
-  }, [kind]);
+    let active = true;
+    void pages.load(kind).then(data => {
+      if (active) { setItems(data.items); setNext(data.next); }
+    }, cause => { if (active) setError(learningError(cause)); });
+    return () => { active = false; };
+  }, [kind, pages]);
 
   /** 删除当前账号下的所选条目。 */
   async function remove(id: number) {
@@ -159,6 +175,7 @@ export function SavedLearning({ kind, onPlay, startReview = false }: { kind: Ite
     setError('');
     try {
       await request('media/items/' + id, 'DELETE');
+      pages.clear();
       setItems(previous => previous?.filter(item => item.id !== id));
     } catch (cause) { setError(learningError(cause)); }
     finally { setBusy(false); }
@@ -186,6 +203,7 @@ export function SavedLearning({ kind, onPlay, startReview = false }: { kind: Ite
         request_id: pending.current.key, rating,
       });
       setItems(previous => previous?.map(item => item.id === id ? { ...item, reviews: [...(item.reviews ?? []), event] } : item));
+      pages.clear();
       pending.current = undefined;
       setRevealed(undefined);
     } catch (cause) { setError(learningError(cause)); }

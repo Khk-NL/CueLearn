@@ -14,6 +14,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.types import Scope
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.accounts import (
@@ -130,6 +132,29 @@ def event_result(action: Action, state: dict, lesson: dict | None = None) -> dic
             ):
                 raise HTTPException(409, "请先提交对应题目，再打开反馈中的出处。")
             return {"cueId": action.cue_id, "questionId": action.question_id, "word": lesson["word"]}
+
+
+class WebAssets(StaticFiles):
+    """带版本号的资源长期缓存。部署时可用 gzip -k 预压缩处理引擎。"""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        headers = Headers(scope=scope)
+        asset = Path(path).as_posix().startswith("assets/")
+        wasm = asset and path.endswith(".wasm")
+        compressed = False
+        if wasm and "gzip" in [value.strip() for value in headers.get("accept-encoding", "").split(",")]:
+            if (Path(self.directory) / (path + ".gz")).is_file():
+                path += ".gz"
+                compressed = True
+        response = await super().get_response(path, scope)
+        if asset and response.status_code in (200, 206, 304):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        if wasm:
+            response.headers["Vary"] = "Accept-Encoding"
+        if compressed:
+            response.headers["Content-Encoding"] = "gzip"
+            response.headers["Content-Type"] = "application/wasm"
+        return response
 
 
 def create_app(
@@ -299,7 +324,7 @@ def create_app(
 
     public = static_dir or ROOT / "frontend" / "dist"
     if public.is_dir():
-        api.mount("/", StaticFiles(directory=public, html=True), name="cuelearn")
+        api.mount("/", WebAssets(directory=public, html=True), name="cuelearn")
     return api
 
 

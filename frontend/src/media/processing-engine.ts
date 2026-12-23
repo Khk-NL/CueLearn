@@ -6,16 +6,39 @@ import wasmURL from '@ffmpeg/core/wasm?url';
 export type ClipRange = { start: number; end?: number };
 export const fileLimit = 180 * 1024 * 1024;
 
+/** 读取解压后的字节数，避免把压缩包大小误当成进度上限。 */
+async function downloadEngine(signal: AbortSignal, notify: (message: string) => void) {
+  const response = await fetch(wasmURL, { signal });
+  if (!response.ok || !response.body) throw new Error('处理引擎下载失败，请检查网络后重试。');
+  const reader = response.body.getReader();
+  const parts: BlobPart[] = [];
+  let bytes = 0;
+  let last = -1;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    bytes += value.byteLength;
+    const mb = Math.floor(bytes / 1048576);
+    if (mb !== last) notify('正在加载处理引擎，已读取 ' + mb + ' MB…');
+    last = mb;
+  }
+  return URL.createObjectURL(new Blob(parts, { type: 'application/wasm' }));
+}
+
 /** 在浏览器加载一次媒体，任务结束或取消后释放 Worker。 */
-async function withMediaInput<T>(file: Blob, signal: AbortSignal, process: (engine: FFmpeg) => Promise<T>) {
+async function withMediaInput<T>(file: Blob, signal: AbortSignal, process: (engine: FFmpeg) => Promise<T>, notify?: (message: string) => void) {
   if (file.size > fileLimit) throw new Error('浏览器处理当前支持不超过 180 MB 的单个文件。');
   const engine = new FFmpeg();
+  let localURL: string | undefined;
   /** 终止 Worker，同时释放虚拟文件系统和解码器占用的内存。 */
   const terminate = () => engine.terminate();
   signal.addEventListener('abort', terminate, { once: true });
   try {
     signal.throwIfAborted();
-    await engine.load({ coreURL: new URL(coreURL, location.href).href, wasmURL: new URL(wasmURL, location.href).href });
+    if (notify) localURL = await downloadEngine(signal, notify);
+    signal.throwIfAborted();
+    await engine.load({ coreURL: new URL(coreURL, location.href).href, wasmURL: localURL ?? new URL(wasmURL, location.href).href });
     signal.throwIfAborted();
     const input = new Uint8Array(await file.arrayBuffer());
     signal.throwIfAborted();
@@ -24,11 +47,12 @@ async function withMediaInput<T>(file: Blob, signal: AbortSignal, process: (engi
   } finally {
     signal.removeEventListener('abort', terminate);
     terminate();
+    if (localURL) URL.revokeObjectURL(localURL);
   }
 }
 
 /** 在浏览器的独立 Worker 中输出兼容 MP4，媒体内容不经过服务器。 */
-export function convertToMp4(file: File, range: ClipRange, signal: AbortSignal, onReady: () => void, compatiblePreview = false) {
+export function convertToMp4(file: File, range: ClipRange, signal: AbortSignal, onReady: () => void, compatiblePreview = false, notify?: (message: string) => void) {
   return withMediaInput(file, signal, async engine => {
     onReady();
     const status = await engine.exec([
@@ -43,7 +67,7 @@ export function convertToMp4(file: File, range: ClipRange, signal: AbortSignal, 
     const data = await engine.readFile('output.mp4');
     if (typeof data === 'string' || data.byteLength < 512) throw new Error('没有生成有效的媒体，请检查时间范围。');
     return new Blob([new Uint8Array(data)], { type: 'video/mp4' });
-  });
+  }, notify);
 }
 
 /** 按三十秒切分单声道音轨，逐段交给转录服务并释放临时输出。 */

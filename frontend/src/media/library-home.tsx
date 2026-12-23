@@ -58,7 +58,7 @@ export function LibraryHome({ lesson, library, positions, startLabel, onStart, o
       <h2 className="cl-strip" id="sample-archive-title"><span><Film size={20}/> 原声切片</span><span>VIDEO INDEX / {String(samples.length).padStart(2, '0')}</span></h2>
       {samples.map((sample, i) => <button type="button" key={sample.id} className="cl-row" onClick={() => onExample(sample)} aria-label={'播放 ' + sample.title}>
         <span>{String(i + 1).padStart(2, '0')}</span>
-        {sample.poster ? <img src={sample.poster} alt=""/> : <Film size={27}/>}
+        {sample.poster ? <img src={sample.poster} alt="" loading="lazy" fetchPriority="low"/> : <Film size={27}/>}
         <span><strong>{sample.title}</strong><small>{sample.hint}</small></span>
         <span lang="en">{sample.word}</span>
         <ArrowUpRight size={22}/>

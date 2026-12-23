@@ -29,7 +29,7 @@ def prepare(source: Path) -> None:
             ], check=True)
             subprocess.run([
                 "ffmpeg", "-v", "error", "-ss", str(poster), "-i", str(clip),
-                "-frames:v", "1", "-q:v", "3", str(cover),
+                "-vf", "scale=480:-2", "-frames:v", "1", "-q:v", "7", str(cover),
             ], check=True)
             clip.replace(folder / clip.name)
             cover.replace(folder / cover.name)

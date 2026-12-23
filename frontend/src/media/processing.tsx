@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, FileVideo, RotateCw, Scissors } from 'lucide-react';
-import parseChapter from '@/common/utils/parser/chapter-parser';
 import { timeTextToSeconds } from '@/common/utils/subtitle/time';
 import { serializeSrt } from '@/common/utils/subtitle/serializer';
 import { mediaTime, readSubtitles, subtitleAccept } from './files';
@@ -13,7 +12,8 @@ type Chapter = ClipRange & { title: string };
 type ProcessingResult = { video: Blob; subtitle?: string; name: string };
 
 /** 复用上游章节解析，并在浏览器里检查区间顺序。 */
-function chaptersFrom(text: string): Chapter[] {
+async function chaptersFrom(text: string): Promise<Chapter[]> {
+  const { default: parseChapter } = await import('@/common/utils/parser/chapter-parser');
   return parseChapter(text).map((chapter, index, all) => ({
     title: chapter.title || '第 ' + (index + 1) + ' 段',
     start: timeTextToSeconds(chapter.timestampStart),
@@ -39,15 +39,17 @@ export function MediaProcessing({ split }: { split: boolean }) {
   const busy = Boolean(status);
 
   /** 同步生成章节列表，文本改变后须重新预览。 */
-  function preview() {
+  async function preview() {
     setError('');
     try {
       if (!text.trim()) throw new Error('请至少输入一条章节时间和标题。');
-      const list = chaptersFrom(text);
+      setStatus('正在解析章节…');
+      const list = await chaptersFrom(text);
       if (list.length > 60) throw new Error('一次请预览不超过 60 个章节。');
       setChapters(list);
       setSelected(0);
     } catch (cause) { setError(cause instanceof Error ? cause.message : '请用 00:00:00 标题 的格式填写章节。'); }
+    finally { setStatus(''); }
   }
 
   /** 懒加载 Worker，完整读回输出后再显示下载按钮。 */
@@ -64,7 +66,7 @@ export function MediaProcessing({ split }: { split: boolean }) {
     try {
       const engine = await import('./processing-engine');
       const lines = subtitles ? await readSubtitles(subtitles) : undefined;
-      const output = await engine.convertToMp4(video, range, controller.signal, () => setStatus('正在浏览器内处理视频…'));
+      const output = await engine.convertToMp4(video, range, controller.signal, () => setStatus('正在浏览器内处理视频…'), false, setStatus);
       if (controller.signal.aborted) return;
       const clipped = lines?.filter(line => line.end > range.start && (range.end === undefined || line.start < range.end))
         .map(line => ({
@@ -91,7 +93,7 @@ export function MediaProcessing({ split }: { split: boolean }) {
 
   return <section className="media-tool">
     <h1>{split ? <Scissors size={23} /> : <RotateCw size={23} />}{split ? '切分长视频' : '修复播放问题'}</h1>
-    <p className="muted">浏览器会下载处理引擎，文件在本机处理。单个媒体文件上限为 180 MB。</p>
+    <p className="muted">首次处理需下载引擎，之后可复用浏览器缓存。视频留在本机。单个媒体文件上限为 180 MB。</p>
     <div className="media-tool-card media-processing">
       <label><FileVideo size={17} /> 选择视频文件<input type="file" aria-label="选择视频文件" accept="video/*,audio/*,.mkv,.avi,.flv,.wmv" disabled={busy} onChange={event => {
         setVideo(event.target.files?.[0]);
@@ -115,7 +117,7 @@ export function MediaProcessing({ split }: { split: boolean }) {
       <div className="media-tool-bar">
         <button className="media-command media-accent" type="button" disabled={busy || !video || (split && !chapters.length)}
           onClick={() => void process()}>{split ? '生成选中片段' : '生成兼容 MP4'}</button>
-        {busy && <button className="media-command" type="button" onClick={cancel}>取消处理</button>}
+        {busy && inFlight.current && <button className="media-command" type="button" onClick={cancel}>取消处理</button>}
       </div>
     </div>
     {status && <p className="media-saved" role="status">{status}</p>}

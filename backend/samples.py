@@ -84,7 +84,7 @@ def sample_router(samples: list[dict]) -> APIRouter:
                 for cue in sample["cues"]) + "\n", media_type="text/vtt; charset=utf-8")
         if kind not in {"media", "poster"}:
             raise HTTPException(404, "没有这个示例资源。")
-        return FileResponse(sample[kind])
+        return FileResponse(sample[kind], headers={"Cache-Control": "public, max-age=3600"} if kind == "poster" else None)
     return router
 
 

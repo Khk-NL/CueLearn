@@ -1,22 +1,20 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AudioLines, BookOpen, Captions, ChevronDown, Clapperboard, FolderOpen, GraduationCap, Home, LogOut, NotebookPen, Orbit, Rotate3D, Scissors, Settings, Star, Wrench } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { ApiError, assetUrl, request } from '../api';
 import type { Lesson } from '../api';
 import { BrowserPlayer } from './player';
-import { mediaKey, SavedLearning } from './learning';
+import { createSavedPages, mediaKey, SavedLearning } from './learning';
 import type { ItemKind, LearningItem } from './learning';
 import { indexMedia, mediaAccept } from './files';
 import type { BrowserMedia } from './files';
 import { defaultPreferences, PlaybackSettings, readPreferences, storePreferences, SubtitleWorkbench } from './tools';
 import type { PlayerPreferences } from './tools';
 import { readHistory, writeHistory } from './history';
-import type { SourceDraft } from './notebooks';
+import { Notebooks, type SourceDraft } from './notebooks';
+import { MediaProcessing } from './processing';
 import { LibraryHome } from './library-home';
 import './media.css';
-
-const MediaProcessing = lazy(async () => ({ default: (await import('./processing')).MediaProcessing }));
-const Notebooks = lazy(async () => ({ default: (await import('./notebooks')).Notebooks }));
 
 /** 收藏以媒体指纹匹配，最近观看以浏览器保存的文件标识匹配。 */
 type Reconnect = { title: string; start: number; id: string; kind: 'history' | 'collection' };
@@ -42,6 +40,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
   onCourse: (sampleId?: string) => void;
   onSignOut: () => void;
 }) {
+  const [pages] = useState(createSavedPages);
   const filesPicker = useRef<HTMLInputElement>(null);
   const folderPicker = useRef<HTMLInputElement>(null);
   const [initial] = useState(() => {
@@ -156,7 +155,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
 
   /** 切换工作台导航时保留当前标签页的媒体记录。 */
   function changeView(next: typeof view) {
-    if (active) persist();
+    if (active) { persist(); pages.clear(); }
     setView(next);
     if (next !== 'review') setActive(undefined);
     setAttach(undefined);
@@ -177,7 +176,7 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
   /** 撤销网页会话，父组件卸载本机文件和字幕状态。 */
   async function signOut() {
     setLeaving(true);
-    if (active) persist();
+    if (active) { persist(); pages.clear(); }
     try {
       await request('session', 'DELETE');
       onSignOut();
@@ -216,8 +215,13 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
       <nav aria-label="媒体工作台">
         <button type="button" onClick={() => changeView('media')} aria-current={view === 'media' && !active ? 'page' : undefined}><Home size={17} /> 媒体库</button>
         {view !== 'review' && <button type="button" onClick={() => changeView('review')}><BookOpen size={17} /> 复习生词</button>}
-        <button type="button" onClick={() => onCourse()}><GraduationCap size={17} /> 新手第一课</button>
-        <details className="media-nav-menu">
+        <button type="button" onClick={() => onCourse()}><GraduationCap size={17} /> 使用教程</button>
+        <details className="media-nav-menu" onToggle={event => {
+          if (event.currentTarget.open && !active) {
+            void pages.load('word');
+            void pages.load('moment');
+          }
+        }}>
           <summary><BookOpen size={17} /> 我的学习 <ChevronDown className="media-nav-chevron" size={14} /></summary>
           <div className="media-nav-group">
             <button type="button" onClick={() => changeView('moment')} aria-current={view === 'moment' ? 'page' : undefined}><Star size={17} /> 收藏片段</button>
@@ -253,20 +257,16 @@ export function MediaLibrary({ lesson, profile, visible, startLabel, onStart, on
         <button className="library-example" onClick={() => setAttach(undefined)}>取消</button>
       </div>}
       {view === 'settings' ? <PlaybackSettings preferences={savedPreferences.value} onChange={updatePreferences} /> :
-        view === 'notebooks' ? <Suspense fallback={<p role="status">正在加载笔记本…</p>}>
-          <Notebooks draft={draft} onSaved={() => setDraft(undefined)} onReplay={citation => {
-            void replay({ media_key: citation.mediaKey, title: citation.title, start: citation.start });
-          }} />
-        </Suspense> :
+        view === 'notebooks' ? <Notebooks draft={draft} onSaved={() => setDraft(undefined)} onReplay={citation => {
+          void replay({ media_key: citation.mediaKey, title: citation.title, start: citation.start });
+        }} /> :
         view === 'subtitle' ? <SubtitleWorkbench /> :
-        view === 'split' || view === 'repair' ? <Suspense fallback={<p role="status">正在加载媒体工具…</p>}>
-          <MediaProcessing key={view} split={view === 'split'} />
-        </Suspense> :
+        view === 'split' || view === 'repair' ? <MediaProcessing key={view} split={view === 'split'} /> :
         view === 'review' ? <>
           {active && <button className="media-command" type="button" onClick={() => setView('media')}>返回当前播放</button>}
-          <SavedLearning key="review" kind="word" startReview onPlay={entry => void replay(entry)} />
+          <SavedLearning pages={pages} key="review" kind="word" startReview onPlay={entry => void replay(entry)} />
         </> :
-        view !== 'media' ? <SavedLearning key={view} kind={view} onPlay={entry => void replay(entry)} /> :
+        view !== 'media' ? <SavedLearning pages={pages} key={view} kind={view} onPlay={entry => void replay(entry)} /> :
         active ? null : <LibraryHome lesson={lesson} library={library} positions={positions.current} startLabel={startLabel} onStart={onStart} onReview={() => changeView('review')}
           onFiles={chooseFiles} onFolder={chooseFolder} onExample={seconds => { const selected = typeof seconds === 'object' ? seconds : lesson; open(sampleMedia(selected), typeof seconds === 'number' ? seconds : 0); }} onOpen={open} />}
       <div hidden={view !== 'media' || !active}>
