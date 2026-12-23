@@ -13,7 +13,7 @@ def _public(sample: dict, selected: bool) -> dict:
         "video": "/api/samples/" + quote(sample["id"]) + "/media",
         "poster": "/api/samples/" + quote(sample["id"]) + "/poster",
         "captions": "/api/samples/" + quote(sample["id"]) + "/captions",
-        "cues": [{key: cue[key] for key in ("id", "seconds", "end", "text")} for cue in sample["cues"]],
+        "cues": [{key: cue[key] for key in ("id", "seconds", "end", "text", "translation")} for cue in sample["cues"]],
         "word": sample["word"], "hint": sample["hint"], "meaning": sample["meaning"],
         "questions": [{key: question[key] for key in ("id", "prompt", "options") if key in question} for question in sample["questions"]] if selected else [],
     }
@@ -39,7 +39,8 @@ def load_samples(directory: Path) -> list[dict]:
                 continue
             cue_id, timing, *lines = block.splitlines()
             start, end = timing.split(" --> ")
-            cues.append({"id": cue_id, "seconds": _seconds(start), "end": _seconds(end), "text": " ".join(lines)})
+            cues.append({"id": cue_id, "seconds": _seconds(start), "end": _seconds(end), "text": " ".join(lines),
+                         "translation": entry.get("translations", {}).get(cue_id, "")})
         ids = {cue["id"] for cue in cues}
         if not cues or any(cue["end"] <= cue["seconds"] for cue in cues) or any(
             q["cueId"] not in ids or len(set(q["options"])) != 3 or q["correct"] not in range(3)

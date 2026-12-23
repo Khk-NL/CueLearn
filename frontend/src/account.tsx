@@ -194,7 +194,7 @@ export function AccountPage({ onLogin }: { onLogin: (task: Task) => void }) {
             <button className="account-link" type="button" disabled={busy} onClick={() => changeMode('verification')}>验证邮箱</button>
           </>}
         </div>}
-        {(mode === 'login' || mode === 'register') && <p className="account-privacy"><ShieldCheck size={15}/>学习进度和测验结果会保存到你的账号。</p>}
+        {(mode === 'login' || mode === 'register') && <p className="account-privacy"><ShieldCheck size={15}/>课程进度保存到账号，排序复习记录保存在此浏览器。</p>}
         <a className="account-source" href="https://github.com/Khk-NL/CueLearn" target="_blank" rel="noreferrer"><CodeXml size={15}/>源代码与开源许可</a>
         {optionsError && <p className="account-help" role="status">暂时无法获取注册与邮件设置。可以继续登录。</p>}
       </div>

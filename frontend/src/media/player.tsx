@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ListChecks, Headphones, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ListChecks, ArrowLeft, BookmarkPlus, Captions, FilePlus2, ListVideo, Maximize, Music2, Pause, Play, Repeat2, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { SrtLine } from '@/common/utils/subtitle/types';
 import { activeSubtitle, mediaTime, parseVtt, readSubtitles } from './files';
 import type { BrowserMedia, CaptionCorrection } from './files';
@@ -7,7 +7,9 @@ import { LearningCue } from './learning';
 import { playbackSpeeds } from './tools';
 import type { PlayerPreferences } from './tools';
 import { SubtitleAI } from './subtitle-ai';
-import { ListeningPanel } from './listening-panel';
+import { useListeningReview } from './listening-review';
+import { useVocabulary } from './dictionary';
+import { ListeningPanel, sortable } from './listening-panel';
 import type { ListeningClip } from './listening-panel';
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
@@ -47,6 +49,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
   const [showAI, setShowAI] = useState(false);
   const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : sampleLines) ?? [];
   const [clip, setClip] = useState<ListeningClip>();
+  const [answerMode, setAnswerMode] = useState(true);
   const [loop, setLoop] = useState<SrtLine>();
   const [error, setError] = useState('');
   const [screenError, setScreenError] = useState('');
@@ -63,7 +66,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
   useEffect(() => () => repair.current?.abort(), []);
 
   useEffect(() => {
-    if (!media.sampleCaptions) { setSampleLines(media.sampleCues ?? []); return; }
+    if (media.sampleCues?.length || !media.sampleCaptions) { setSampleLines(media.sampleCues ?? []); return; }
     let cancelled = false;
     const controller = new AbortController();
     void fetch(media.sampleCaptions, { signal: controller.signal }).then(response => {
@@ -105,40 +108,55 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
     if (!visible) video.current?.pause();
   }, [visible]);
 
-  /** 练习时单独控制播放范围，以免拖动播放进度或原有循环越过片段。 */
+  const questions = useMemo(() => lines.filter(line => line.start < duration && sortable(line.contentEn)), [lines, duration]);
+  const { due, record } = useListeningReview(profile, media, questions);
+  const [round, setRound] = useState(0);
+  const nextQuestion = clip && questions.find(line => line.start > clip.start);
+  useVocabulary(clip?.line.contentEn ?? current?.contentEn ?? '');
+
+  /** 浏览器取消旧播放请求时，新操作仍然有效。 */
+  function play(player: HTMLVideoElement) {
+    setScreenError('');
+    void player.play().catch(cause => {
+      if (player !== video.current || cause.name === 'AbortError' || player.error) return;
+      setScreenError(cause.name === 'NotAllowedError' ? '浏览器暂停了自动播放，点播放键继续。' : '播放中断，请点击重试。');
+    });
+  }
+
+  /** 播放完整题句，题目固定到用户主动切换。 */
   function replay(part: ListeningClip, rate: number) {
     const player = video.current;
     if (!player) return;
     player.currentTime = part.start;
     player.playbackRate = rate;
-    void player.play().catch(() => setScreenError('重听中断，请点“再听一次”。'));
+    play(player);
   }
 
-  const questions = useMemo(() => lines.filter(line => line.start < duration && /[a-z]/i.test(line.contentEn)), [lines, duration]);
-  const nextQuestion = clip && questions.find(line => !clip.line || line.start > clip.line.start);
-
-  /** 字幕间隙先练下一句，片尾练最后一句；连续答题保留进入前的播放位置。 */
-  function study(target?: SrtLine) {
+  /** 定位并锁定当前题句。 */
+  function study(line: SrtLine) {
     const player = video.current;
-    if (!player || !duration) return;
-    if (document.fullscreenElement === stage.current) void document.exitFullscreen();
-    const resume = clip?.resume ?? player.currentTime;
-    const line = target ?? questions.find(item => item.end > resume) ?? questions.at(-1);
-    const part = { line, resume, start: line?.start ?? Math.max(0, resume - 8),
-      end: Math.min(duration, line?.end ?? (resume < 1 ? 8 : resume)) };
+    if (!player) return;
+    const part = { line, start: line.start, end: Math.min(duration, line.end) };
     setLoop(undefined);
     setClip(part);
     replay(part, 1);
   }
 
-  /** 退出练习时恢复进入前的速度与进度。 */
-  function resumeLesson() {
+  useEffect(() => {
+    if (!visible || !answerMode || clip || !questions.length || !video.current) return;
+    const at = video.current.currentTime;
+    study(questions.find(line => line.end > at) ?? questions[0]);
+  }, [answerMode, visible, questions, clip]);
+
+  /** 退出练习后显示当前题目的字幕，可直接点词查询。 */
+  function showSubtitles() {
+    setAnswerMode(false);
+    setClip(undefined);
     const player = video.current;
     if (!player || !clip) return;
+    player.pause();
     player.playbackRate = speed;
-    seek(clip.resume);
-    setClip(undefined);
-    if (clip.resume < duration) void player.play().catch(() => setScreenError('请点击播放继续。'));
+    seek(clip.start);
   }
 
   /** 将时间限制在当前媒体范围内。 */
@@ -155,7 +173,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
     const player = video.current;
     if (!player) return;
     if (clip && player.paused) return replay(clip, 1);
-    if (player.paused) void player.play().catch(() => setScreenError('无法播放此文件。可尝试浏览器支持的 MP4、WebM 或音频格式。'));
+    if (player.paused) play(player);
     else player.pause();
   }
 
@@ -226,36 +244,49 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
       <h1 title={media.name}>{media.title}</h1>
       <button className="media-command" type="button" onClick={onOpen}><FilePlus2 size={16} /> 打开文件</button>
     </header>
-    {!clip && <div className="quiz-strip">
-      <button type="button" className="media-command listen-primary" disabled={!questions.length} onClick={() => study()}>
-        <ListChecks size={19} /> 开始答题
+    <div className="quiz-strip" role="group" aria-label="学习模式">
+      <button type="button" className="media-command" aria-pressed={answerMode} onClick={() => setAnswerMode(true)}>
+        <ListChecks size={18} /> 排序答题
       </button>
-      <span>{questions.length ? '选词填空 · 词块排序' : '有英文字幕后即可答题'}</span>
-    </div>}
+      <button type="button" className="media-command" aria-pressed={!answerMode} onClick={showSubtitles}>
+        <Captions size={18} /> 查看字幕
+      </button>
+      {due.length > 0 && <button type="button" className="media-command" onClick={() => {
+        setAnswerMode(true);
+        setRound(value => value + 1);
+        study(due[0].line);
+      }}>到期复习 · {due.length} 句</button>}
+    </div>
     <div className="browser-player-grid">
       <div className="browser-stage" ref={stage} tabIndex={0} aria-label="播放与字幕控制">
-        <div className={clip?.line ? "browser-screen quiz-mask" : "browser-screen"}>
+        <div className="browser-screen">
           {audioOnly && <div className="browser-audio" aria-hidden="true">
             <span><Music2 size={17} /> {clip ? '单句精听' : '音频学习'}</span>
             <strong>{clip ? (paused ? '听到了哪些词？' : '专心听这一段') :
               (captionMode !== 'off' && current && (captionMode === 'zh' ? current.contentZh : current.contentEn))
-              || (paused ? '播放原声，试着跟读' : '没听清？点下方「听懂这一句」')}</strong>
+              || (paused ? '播放原声，试着跟读' : '可以切换到排序答题重听')}</strong>
             <small>{clip ? mediaTime(clip.start) + ' 至 ' + mediaTime(clip.end) : mediaTime(time) + ' / ' + mediaTime(duration)}</small>
           </div>}
-          <video ref={video} src={media.sample ?? (src || undefined)} poster={media.poster} playsInline preload="metadata"
+          <video ref={video} src={media.sample ?? (src || undefined)} poster={media.poster} playsInline preload={media.sample ? "auto" : "metadata"}
             className={audioOnly ? 'browser-audio-media' : undefined} aria-label={media.title}
             onClick={toggle}
-            onError={() => void fixPlayback()}
+            onError={event => {
+              const code = event.currentTarget.error?.code;
+              if (code === 1) return;
+              if (code === 2 || media.sample) {
+                setScreenError(code === 3 || code === 4 ? '浏览器解码失败，请重试加载。' : '视频连接中断，请重试加载。');
+              } else void fixPlayback();
+            }}
             onLoadedMetadata={event => {
               const player = event.currentTarget;
               setFrame({ width: player.videoWidth, height: player.videoHeight });
               player.volume = volume;
               player.playbackRate = speed;
               setDuration(Number.isFinite(player.duration) ? player.duration : 0);
-              seek(startAt);
+              seek(clip?.start ?? startAt);
             }}
             onResize={event => setFrame({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })}
-            onPlaying={() => setPaused(false)} onPause={() => setPaused(true)}
+            onPlaying={() => { setPaused(false); setScreenError(''); }} onPause={() => setPaused(true)}
             onTimeUpdate={event => {
               const player = event.currentTarget;
               if (clip) {
@@ -268,11 +299,17 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
             }}
             onSeeked={event => { if (!clip) onPosition(event.currentTarget.currentTime); }}
             onVolumeChange={event => { setMute(event.currentTarget.muted); setVolume(event.currentTarget.volume); }} />
-          {clip?.line && !audioOnly && <span className="quiz-mask-note">听力答题中，暂时模糊画面以隐藏字幕</span>}
           {paused && !screenError && <button className="browser-screen-play" type="button" onClick={toggle} aria-label={audioOnly ? "播放音频" : "播放视频"}><Play size={27} fill="currentColor" /></button>}
         </div>
         {repairing && <p className="browser-track-status" role="status">原编码无法直接播放，正在生成兼容预览…</p>}
-        {screenError && <p role="alert" className="media-alert">{screenError}</p>}
+        {screenError && <div role="alert" className="media-alert">{screenError}
+          <button type="button" className="media-command" onClick={() => {
+            const player = video.current;
+            if (!player) return;
+            if (player.error) { player.load(); play(player); }
+            else toggle();
+          }}>重试播放</button>
+        </div>}
         {!clip && frame && !screenError && <p className="browser-track-status" role="status">
           {frame.width ? `视频轨　${frame.width} × ${frame.height} · ${preview ? '兼容预览' : '原文件播放'}`
             : media.audio ? '当前文件以音频播放。要显示画面，请打开带视频轨的原版文件。'
@@ -305,21 +342,19 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
             <button className="media-icon" type="button" title="全屏（F）" aria-label="全屏" onClick={() => void fullscreen()}><Maximize size={18} /></button>
           </div>
         </div>}
-        {!clip && <div className="listen-entry">
-          <button type="button" className="media-command listen-primary" disabled={!duration} onClick={() => study()}>
-            <Headphones size={17} /> 听懂这一句
-          </button>
-          <span>{questions.length ? '听原声，选词或排词，再核对字幕。' : '可以放慢重听刚刚播放的片段。'}</span>
-        </div>}
-        {!clip && captionMode !== 'off' && <div className="browser-current-cue">
+        {!answerMode && captionMode !== 'off' && <div className="browser-current-cue">
           {current ? <LearningCue key={active} media={media} line={current} english={captionMode !== 'zh'} chinese={captionMode !== 'en'}
             onSelectWord={() => video.current?.pause()} /> :
             <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '语音识别完成后会自动显示字幕'}</p>}
         </div>}
       </div>
-      {clip && <ListeningPanel key={clip.line?.start ?? 'replay'} clip={clip} context={questions}
-        replay={rate => replay(clip, rate)} resume={resumeLesson} next={nextQuestion && (() => study(nextQuestion))} />}
+      {clip && <ListeningPanel key={round + ':' + clip.start} record={rating => record(clip.line, rating)} profile={profile} media={media} clip={clip}
+        replay={rate => replay(clip, rate)} pause={() => video.current?.pause()}
+        next={nextQuestion && (() => study(nextQuestion))} finish={showSubtitles} />}
       <aside hidden={Boolean(clip)} className="browser-transcript" aria-label="字幕列表">
+        {answerMode && <p className="quiz-waiting" role="status">{lines.length && duration
+          ? '当前还没有可排序的英文句子，可切换到字幕查看。' : '英文字幕就绪后，自动开始排序答题。'}</p>}
+        <div hidden={answerMode}>
         <div className="browser-subtitle-bar">
           <div className="browser-subtitle-title"><ListVideo size={19} /> <h2>字幕</h2>
             {lines.length > 0 && <span className="browser-subtitle-count">{lines.length} 句</span>}
@@ -352,6 +387,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
         {lines.length > 0 && <p className="browser-subtitle-help">
           点击一行字幕跳到原声。{captionMode !== 'zh' && captionMode !== 'off' && '点击视频下方的英文单词可以查词。'}
         </p>}
+        </div>
         {(media.file || showAI) && <SubtitleAI profile={profile} media={media} lines={lines} duration={duration} active={active}
           auto={Boolean(media.file && !media.generatedCues && !media.subtitles.length)} expanded={showAI && visible} onApply={(result, transcript, corrections) => {
           onGenerated(result, transcript, corrections);
@@ -360,7 +396,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
           setLoop(undefined);
         }} />}
         {error && <p role="alert" className="media-alert">{error}</p>}
-        {lines.length ? <div className="browser-cue-list">
+        {!answerMode && (lines.length ? <div className="browser-cue-list">
           {lines.map((line, index) => <button key={index} type="button" ref={index === active ? activeRow : undefined}
             className="browser-cue" aria-current={index === active ? 'true' : undefined} onClick={() => seekLine(line)}>
             <time>{mediaTime(line.start)}</time><span>
@@ -369,7 +405,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
             </span>
           </button>)}
         </div> : <div className="browser-no-cues"><Captions size={26} /><strong>自动字幕</strong>
-          <p>打开单个媒体文件即可识别语音。字幕生成期间可以正常播放和重听。</p></div>}
+          <p>打开单个媒体文件即可识别语音。字幕生成期间可以正常播放和重听。</p></div>)}
       </aside>
     </div>
   </section>;

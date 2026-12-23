@@ -1,5 +1,5 @@
 /** 课程视频的一条字幕及播放位置。 */
-export type Cue = { id: string; seconds: number; end: number; text: string };
+export type Cue = { id: string; seconds: number; end: number; text: string; translation?: string };
 /** 由服务端提供的固定任务。 */
 export type Lesson = { id: string; title: string; video: string; poster: string; captions: string; cues: Cue[]; word: string; hint: string; meaning: string; samples?: Lesson[] };
 /** 练习的三档自评。 */

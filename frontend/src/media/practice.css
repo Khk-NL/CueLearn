@@ -1,15 +1,16 @@
-.quiz-strip { display:flex; align-items:center; gap:14px; margin-bottom:12px; font-size:.88rem; color:var(--muted); }
-.quiz-strip button { flex:none; }
-.browser-player-grid:has(.listen-panel) { grid-template-columns:minmax(0, 3fr) minmax(340px, 2fr); align-items:start; }
-.browser-player .listen-panel { border-top:4px solid var(--action); gap:10px; }
-.browser-player .listen-panel:focus { outline:none; }
-.browser-player .listen-panel .media-command { white-space:normal; overflow-wrap:anywhere; }
-.browser-screen.quiz-mask { overflow:hidden; }
-.quiz-mask video { filter:blur(18px); }
-.quiz-mask-note { position:absolute; inset:auto 0 0; padding:8px; color:white; background:#181a1ccc; text-align:center; font-size:.8rem; pointer-events:none; }
+.quiz-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.media-shell .quiz-strip .media-command[aria-pressed=true] { background: #ffd443; color: #231f12; border-color: #cba323; }
+.browser-player-grid .browser-transcript[hidden] { display: none; }
+.browser-player-grid:has(.listen-panel) { grid-template-columns: minmax(0, 3fr) minmax(345px, 2fr); align-items: start; }
+.listen-fixed, .listen-slot { align-self: center; padding: 6px 10px; }
+.listen-slot { min-width: 36px; text-align: center; color: #716239; border-bottom: 2px solid #bba874; }
+.listen-bank button:disabled { opacity: .38; }
+.listen-panel .listen-tiles .media-command { white-space: normal; min-height: 36px; height: auto; padding: 7px 10px; }
+.listen-result::before { content: ""; display: inline-block; width: 42px; height: 42px; vertical-align: middle;
+  margin-right: 8px; background: url('../cue-cat.png') center/contain no-repeat; image-rendering: pixelated; }
+.listen-result .browser-caption-row { margin-top: 8px; }
+.listen-result .browser-caption-copy p { margin-top: 8px; color: #4a3d19; }
+.quiz-waiting { padding: 14px; }
 @media (max-width: 900px) {
-  .browser-player-grid:has(.listen-panel) { grid-template-columns:minmax(0, 1fr); }
-  .quiz-strip { font-size:.8rem; gap:10px; }
+  .browser-player-grid:has(.listen-panel) { grid-template-columns: minmax(0, 1fr); }
 }
-
-.media-shell .quiz-strip .listen-primary { background:var(--action); color:var(--ink); border:1px solid var(--ink); font-weight:800; }

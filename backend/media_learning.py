@@ -40,6 +40,20 @@ class MediaEntry(BaseModel):
         return self
 
 
+class WordBatch(BaseModel):
+    """播放器当前句子中的多个词只需一次查词请求。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    words: list[Word] = Field(min_length=1, max_length=64)
+
+
+class VocabularyMerge(BaseModel):
+    """手机端只提交单词，不上传原句或媒体路径。"""
+
+    model_config = ConfigDict(extra="forbid")
+    words: list[Word] = Field(max_length=5000)
+
+
 class WordReview(BaseModel):
     """浏览器只提交评分和重试标识，复习时间由服务端记录。"""
 
@@ -79,20 +93,55 @@ def media_router(storage: WebStorage, session, dictionary: Path) -> APIRouter:
                _owner: str = Depends(session)) -> dict:
         """优先保留独立释义，缺词时再查询属格或变形对应的词条。"""
         key = word.lower().replace("’", "'").replace("‘", "'")
+        results = definitions([key])
+        if key not in results:
+            raise HTTPException(404, "内置词典没有收录这个词。")
+        return results[key]
+
+    @router.post("/dictionary/batch")
+    def lookup_batch(body: WordBatch, _owner: str = Depends(session)) -> dict[str, dict]:
+        """在一个 SQLite 连接中查询当前句子里的词和词形。"""
+        return definitions(body.words)
+
+    def definitions(words: list[str]) -> dict[str, dict]:
         query = "SELECT word, phonetic, translation FROM entries WHERE word_key = ?"
         try:
             with closing(sqlite3.connect(dictionary_uri, uri=True)) as db:
-                row = db.execute(query, (key,)).fetchone()
-                if row is None and key.endswith("'s"):
-                    key = key[:-2]
-                    row = db.execute(query, (key,)).fetchone()
-                if row is None and (base := inflections().get(key)):
-                    row = db.execute(query, (base,)).fetchone()
+                results = {}
+                for word in dict.fromkeys(item.lower().replace("’", "'").replace("‘", "'") for item in words):
+                    row = db.execute(query, (word,)).fetchone()
+                    if row is None and word.endswith("'s"):
+                        base = word[:-2]
+                        row = db.execute(query, (base,)).fetchone()
+                    if row is None and (base := inflections().get(word.removesuffix("'s"))):
+                        row = db.execute(query, (base,)).fetchone()
+                    if row is not None:
+                        results[word] = {"word": row[0], "phonetic": row[1], "meanings": row[2].splitlines()}
         except sqlite3.Error as exc:
             raise HTTPException(503, "内置词典暂不可用。") from exc
-        if row is None:
-            raise HTTPException(404, "内置词典没有收录这个词。")
-        return {"word": row[0], "phonetic": row[1], "meanings": row[2].splitlines()}
+        return results
+
+    @router.post("/vocabulary/merge")
+    def merge_words(body: VocabularyMerge, owner: str = Depends(session)) -> dict:
+        """按词做增量合并，没有视频来源的词不提供回放。"""
+        incoming = set(body.words)
+        with storage.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = {row[0] for row in db.execute(
+                "SELECT DISTINCT word FROM web_media_items WHERE owner=? AND kind='word'", (owner,),
+            )}
+            added = incoming - existing
+            db.executemany(
+                "INSERT INTO web_media_items(owner,kind,media_key,title,start,end,english,chinese,word) "
+                "VALUES (?,'word','android','安卓词本',0,0,'','',?)",
+                [(owner, word) for word in sorted(added)],
+            )
+        outgoing = sorted(existing - incoming)
+        entries = definitions(outgoing) if outgoing else {}
+        return {"added": len(added), "missing": [
+            {"word": word, "meaning": "；".join(entries.get(word, {}).get("meanings", []))[:250]}
+            for word in outgoing
+        ]}
 
     @router.get("/items")
     def list_items(kind: EntryKind, owner: str = Depends(session), before: int | None = Query(None, gt=0)) -> dict:

@@ -27,7 +27,7 @@ function sampleMedia(lesson: Lesson): BrowserMedia {
     id: 'sample:' + lesson.id, title: lesson.title, name: lesson.title, audio: false, subtitles: [],
     sample: assetUrl(lesson.video), poster: assetUrl(lesson.poster), sampleCaptions: assetUrl(lesson.captions),
     sampleCues: lesson.cues.map((cue, index) => ({
-      index, start: cue.seconds, end: cue.end, contentEn: cue.text, contentZh: '',
+      index, start: cue.seconds, end: cue.end, contentEn: cue.text, contentZh: cue.translation ?? '',
     })),
   };
 }

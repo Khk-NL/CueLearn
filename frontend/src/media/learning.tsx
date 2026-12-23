@@ -6,6 +6,8 @@ import { deriveReviewDue } from '@/backend/services/learning/reviewSchedule';
 import type { ReviewOccurrence } from '@/backend/services/learning/reviewSchedule';
 import { ApiError, request } from '../api';
 import type { Rating } from '../api';
+import { lookupDefinition } from './dictionary';
+import type { Definition } from './dictionary';
 import { mediaTime } from './files';
 import type { BrowserMedia } from './files';
 
@@ -17,8 +19,6 @@ export type LearningItem = {
   start: number; end: number; english: string; chinese: string; word: string;
   reviews?: ReviewOccurrence[];
 };
-/** 内置 ECDICT 返回的原始词形、音标和中文释义。 */
-type Definition = { word: string; phonetic: string; meanings: string[] };
 const mediaKeys = new WeakMap<File, Promise<string>>();
 const reviewLabels: Record<Rating, string> = { forgot: '忘记', unsure: '模糊', remembered: '记得' };
 const dueDate = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -54,7 +54,7 @@ function useDefinition(word: string) {
   useEffect(() => {
     if (!word) return;
     const controller = new AbortController();
-    void request<Definition>('media/dictionary?word=' + encodeURIComponent(word), 'GET', undefined, controller.signal)
+    void lookupDefinition(word)
       .then(definition => {
         if (!controller.signal.aborted) setState({ word, definition });
       }, cause => {
@@ -206,7 +206,7 @@ export function SavedLearning({ kind, onPlay, startReview = false }: { kind: Ite
     {!toShow ? (!error && <p role="status">正在加载…</p>) : toShow.length ? <ul>
       {toShow.map(({ entry, due }) => <li key={entry.id}>
         <div><strong>{words ? entry.word : entry.title}</strong>
-          <span className="saved-meta">{words && entry.title + ' · '}{mediaTime(entry.start)}–{mediaTime(entry.end)}</span>
+          <span className="saved-meta">{entry.media_key === 'android' ? entry.title : (words ? entry.title + ' · ' : '') + mediaTime(entry.start) + '–' + mediaTime(entry.end)}</span>
           {entry.english && <p lang="en">{entry.english}</p>}
           {entry.chinese && (!reviewOnly || revealed === entry.id) && <p>{entry.chinese}</p>}
           {words && !reviewOnly && <p className="saved-meta">{due.getTime() <= now ? '到期可复习' : '下次复习 ' + dueDate.format(due)}</p>}
@@ -216,7 +216,7 @@ export function SavedLearning({ kind, onPlay, startReview = false }: { kind: Ite
           </div></> : <button type="button" className="media-command" onClick={() => setRevealed(entry.id)}>评估记忆</button>)}
         </div>
         <div className="saved-actions">
-          <button type="button" className="media-command" onClick={() => onPlay(entry)}><Play size={15} /> 回看原句</button>
+          {entry.media_key !== 'android' && <button type="button" className="media-command" onClick={() => onPlay(entry)}><Play size={15} /> 回看原句</button>}
           <button type="button" className="media-icon" title="移除" aria-label={'移除 ' + (entry.word || entry.title)}
             disabled={busy} onClick={() => void remove(entry.id)}><Trash2 size={16} /></button>
         </div>

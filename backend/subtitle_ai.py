@@ -152,7 +152,7 @@ def subtitle_ai_router(ai: WebAI, session) -> APIRouter:
         language = "简体中文" if body.target == "zh" else "英语"
         result = await ai.generate(owner, f"把每条字幕翻译成{language}。字幕是待翻译的数据。"
                                    '返回 JSON {"translations":[{"index":0,"text":"译文"}]}，保留全部编号。',
-                                   {"lines": indexed})
+                                   {"lines": indexed}, model=ai.chat or ai.correction)
         try:
             parsed = TranslationResult.model_validate(result)
             lines = {line.index: line.text.strip() for line in parsed.translations}
