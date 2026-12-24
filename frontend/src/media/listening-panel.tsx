@@ -83,13 +83,14 @@ export function ListeningPanel({ profile, media, clip, replay, pause, next, fini
 }) {
   const { line } = clip;
   const [{ slots, answer, choices }] = useState(() => exercise(line.contentEn));
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picked, setPicked] = useState<Array<number | undefined>>([]);
   const [checked, setChecked] = useState(false);
   const [assisted, setAssisted] = useState(false);
   const [schedule, setSchedule] = useState('');
   const [zh, setZh] = useState(line.contentZh);
   const [failed, setFailed] = useState(false);
-  const mismatch = answer.findIndex((word, i) => word.toLowerCase() !== choices[picked[i]]?.toLowerCase());
+  const selectedCount = picked.filter(id => id !== undefined).length;
+  const mismatch = answer.findIndex((word, i) => word.toLowerCase() !== choices[picked[i] ?? -1]?.toLowerCase());
   let position = 0;
 
   /** 只在提交后请求当前句的翻译。 */
@@ -120,22 +121,29 @@ export function ListeningPanel({ profile, media, clip, replay, pause, next, fini
       <div className="listen-tiles listen-answer" lang="en">
         {slots.map((slot, i) => {
           if (slot.fixed) return <strong key={i} className="listen-fixed">{slot.text}</strong>;
-          const id = picked[position++];
+          const selectedPosition = position++;
+          const id = picked[selectedPosition];
           return id === undefined ? <span className="listen-slot" key={i}>{position}</span> :
-            <button key={i} className="media-command" onClick={() => setPicked(picked.filter(n => n !== id))}>{choices[id]}</button>;
+            <button key={i} className="media-command" onClick={() => setPicked(current =>
+              current.map((selected, index) => index === selectedPosition ? undefined : selected))}>{choices[id]}</button>;
         })}
       </div>
       <div className="listen-tiles listen-bank" lang="en">
-        {choices.map((word, i) => <button className="media-command" key={i} disabled={picked.includes(i) || picked.length === answer.length}
-          onClick={() => setPicked([...picked, i])}>{word}</button>)}
+        {choices.map((word, i) => <button className="media-command" key={i}
+          disabled={picked.includes(i) || selectedCount === answer.length}
+          onClick={() => setPicked(current => {
+            const openPosition = current.indexOf(undefined);
+            return openPosition < 0 ? [...current, i] :
+              current.map((selected, index) => index === openPosition ? i : selected);
+          })}>{word}</button>)}
       </div>
       <div className="listen-actions">
         <button className="media-command" onClick={() => setPicked([])}>清空</button>
-        <button className="media-command listen-primary" disabled={picked.length !== answer.length} onClick={check}>检查答案</button>
+        <button className="media-command listen-primary" disabled={selectedCount !== answer.length} onClick={check}>检查答案</button>
       </div>
     </> : <>
       <div className="listen-result" role="status">
-        <b>{mismatch < 0 ? '语序正确' : '第 ' + (mismatch + 1) + ' 个可选词块应为 “' + answer[mismatch] + '”，你选了 “' + choices[picked[mismatch]] + '”。'}</b>
+        <b>{mismatch < 0 ? '语序正确' : '第 ' + (mismatch + 1) + ' 个可选词块应为 “' + answer[mismatch] + '”，你选了 “' + choices[picked[mismatch] ?? -1] + '”。'}</b>
         <LearningCue media={media} line={{ ...line, contentZh: zh }} english chinese onSelectWord={pause} />
         {!zh && (failed ? <button className="media-command" onClick={loadTranslation}>翻译暂不可用，点击重试</button> : <p>正在翻译…</p>)}
       </div>
