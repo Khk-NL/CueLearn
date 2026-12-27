@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="#try-a-sentence">Walkthrough</a>　·　<a href="#run-the-web-app">Web</a>　·　<a href="#run-the-desktop-app">Desktop</a>　·　<a href="#development">Development</a>　·　<a href="LICENSE">AGPLv3</a>
+  <a href="#software-engineering-practice">Coursework</a>　·　<a href="#try-a-sentence">Walkthrough</a>　·　<a href="#run-the-web-app">Web</a>　·　<a href="#run-the-desktop-app">Desktop</a>　·　<a href="#development">Development</a>　·　<a href="LICENSE">AGPLv3</a>
 </p>
 
 ![CueLearn media library with the built-in lesson on context](docs/readme/library.png)
@@ -28,6 +28,36 @@ Open the featured lesson **在句子里理解 context** in the media library. Li
 | Remember a word | Click a word in the subtitles to look it up. Save the line and timestamp to replay the original audio during spaced review. |
 | Check your listening | Pick words, rebuild sentences and take quizzes. The guided lesson report shows your attempts. |
 | Study a lecture | Add subtitles to a notebook and take notes. With AI configured, ask questions, generate summaries and take multiple-choice quizzes. Follow a citation back to the video. |
+
+## Software engineering practice
+
+**Retry a missed line** from the current video. Open **本轮错句**, select a timestamp and press **重练** to replay the audio with an empty answer. The list keeps the first misplaced tile and marks a corrected line. An explicit retry leaves the spaced-review history alone, even when the line is due. A new video session, a subtitle change or a refresh clears the list.
+
+[Tasks and PR #7](https://github.com/Khk-NL/CueLearn/pull/7) · [Contract and prototype](prompt_contract.md) · [Commits](https://github.com/Khk-NL/CueLearn/pull/7/commits) · [Web checks](https://github.com/Khk-NL/CueLearn/actions/workflows/web-checks.yml) · [Reflection in Chinese](docs/Reflection.md)
+
+This individual iteration starts from [the team's existing player](https://github.com/Khk-NL/CueLearn/commit/eb6504d9a35792e4f9913f171990d83a531412bf). It adds a session list, replay and scoring rules, bilingual cues for the built-in lesson, tests and CI. DashPlayer and prior team work are credited [below](#credits-and-license).
+
+![Two missed lines in the player, one corrected and one ready for another try](docs/readme/listening-retry.png)
+
+The [workflow diagram](docs/readme/listening-workflow.svg) separates decisions by the project owner from work assisted by Codex. Work takes place in VS Code on a Git feature branch. GitHub Actions runs Vitest, React Testing Library, TypeScript, Vite and pytest on pull requests and main pushes. Browser checks use Playwright and Chrome.
+
+**Run the current source.** Start PocketBase and the backend on port 8012 using the [web instructions](#run-the-web-app). The bundled front-end build predates this feature. With Node 22 and Yarn 1.22.22, open another terminal in the project root.
+
+```powershell
+yarn install --frozen-lockfile --ignore-scripts --non-interactive
+yarn web:dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open [the development app](http://127.0.0.1:5173/). In the featured *context* lesson, swap the first two tiles, check the answer, go to the next question and retry the line at 00:00. [See all acceptance cases](prompt_contract.md#验收场景).
+
+To reproduce the checks without a running service, run the following commands after installing the web dependencies and uv.
+
+```powershell
+yarn web:test
+yarn web:typecheck
+yarn web:build --outDir ../.local/web-build
+uv run --locked pytest -q
+```
 
 ## Run the web app
 

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="#从一句话开始">学习体验</a>　·　<a href="#启动网页版">启动网页版</a>　·　<a href="#启动桌面版">启动桌面版</a>　·　<a href="#开发与课程资料">开发文档</a>　·　<a href="LICENSE">AGPLv3</a>
+  <a href="#软件工程实践">软件工程实践</a>　·　<a href="#从一句话开始">学习体验</a>　·　<a href="#启动网页版">启动网页版</a>　·　<a href="#启动桌面版">启动桌面版</a>　·　<a href="#开发与课程资料">开发文档</a>　·　<a href="LICENSE">AGPLv3</a>
 </p>
 
 ![CueLearn 网页媒体库，左侧可打开本地视频，右侧可播放 context 短课](docs/readme/library.png)
@@ -30,6 +30,62 @@
 | 记住这个词的用法 | 点英文字幕查词。收藏时一起保存原句和时间点，到期复习时可以重听原声。 |
 | 检查自己是否听懂 | 用选词、排序和语境小测练习。进入「语境训练」后，还能在学习报告里回看作答记录。 |
 | 整理一节课 | 把字幕加入笔记本，写下疑问。配置 AI 后可生成摘要、提问或做四选一测验，点击引用回到原片。 |
+
+## 软件工程实践
+
+**精听错句重练**　做完第二句才想回头改第一句，原来的“再排一次”只能重做眼前这道题。现在展开“本轮错句”，按时间点就能回到原声。第一次错在第几块会一直留在这轮清单里，答对后标成“已纠正”。
+
+[需求与进度](https://github.com/Khk-NL/CueLearn/pull/7) · [验收契约和原型](prompt_contract.md) · [分步提交](https://github.com/Khk-NL/CueLearn/pull/7/commits) · [自动检查](https://github.com/Khk-NL/CueLearn/actions/workflows/web-checks.yml) · [实践反思](docs/Reflection.md)
+
+![真实短课的播放器截图，第一句已纠正，第二句错在第三个词块，仍可重练](docs/readme/listening-retry.png)
+
+[窄屏效果](docs/readme/listening-retry-mobile.png) · [错句逻辑](frontend/src/media/listening-retry.ts) · [判题与清单](frontend/src/media/listening-panel.tsx) · [播放器](frontend/src/media/player.tsx)
+
+**个人实践范围**　这次作业从[前期团队版本 eb6504d9](https://github.com/Khk-NL/CueLearn/commit/eb6504d9a35792e4f9913f171990d83a531412bf) 开始。媒体库、排序题和间隔复习沿用 CueLearn 原有实现。本次负责错句清单、定位重练、首错保留和评分隔离，补齐内置短课译文、测试与持续集成。上游 DashPlayer、原团队和既有接口的贡献见[致谢与许可](#致谢与许可)及[协作记录](https://github.com/Khk-NL/CueLearn/pull/1)。
+
+### 怎么验收
+
+| Given 前提 | When 操作 | Then 预期结果 |
+| --- | --- | --- |
+| 刚打开视频 | 排对第一句，或把前两块排反再检查 | 排对时清单为空。排错时出现时间点和首错位置，清单不显示答案 |
+| 第一句连续排错两次 | 进入第二题，再点第一句的“重练” | 第一句仍只有一条记录。原声回到 00:00，已选词块清空 |
+| 错句已经到期 | 先从清单排对，再从“到期复习”答题 | 前一次只更新纠正状态，后一次才追加评分 |
+| 已有错句 | 切到字幕再返回，随后刷新或重开视频 | 切换模式时保留，刷新或重开后清空，长期记录仍在 |
+| 未配置云翻译 | 检查内置短课的答案 | 直接看到中英文反馈，三句都无需翻译密钥 |
+
+完整的 [A1 至 A9](prompt_contract.md#验收场景) 还覆盖更换字幕轨、再次排错和原位纠正。
+
+### 开发流程与工具
+
+![从需求契约到主干复测的五步工作流，展示每步的 AI 分工、人工审核以及失败的返回路径](docs/readme/listening-workflow.svg)
+
+| 环节 | 本次实际使用 |
+| --- | --- |
+| 需求和任务 | 在 [PR #7 的任务清单](https://github.com/Khk-NL/CueLearn/pull/7) 跟踪进度，用 [Prompt 契约](prompt_contract.md) 记录范围、草图和验收条件 |
+| 本地开发 | VS Code、Codex、React、TypeScript 和 Vite。负责人确定本轮边界和合并条件，AI 辅助编码、测试和复核 |
+| 版本控制 | Git 从 `main` 建 `feature/listening-retry` 分支，按 Conventional Commits 拆分提交，通过 GitHub PR 合并 |
+| 质量保障 | [Vitest 与 Testing Library](frontend/src/media/__tests__) 验证状态和交互，[pytest](tests/test_listening_sample.py) 检查短课数据，Playwright 驱动 Chrome 验证播放与跳转 |
+| 持续集成 | [GitHub Actions](.github/workflows/web-checks.yml) 在 PR 和 `main` 推送时运行测试、类型检查及独立目录构建。[实跑记录](https://github.com/Khk-NL/CueLearn/actions/runs/52147190198) 包含 6 个逻辑测试、5 个交互测试和 128 个 Python 测试 |
+
+### 从源码演示
+
+按下方[启动网页版](#启动网页版)准备账号服务和 8012 后端。另开终端，用 Node.js 22 和 Yarn 1.22.22 在仓库根目录运行以下命令。仓库自带的 `frontend/dist` 是早期构建，**本次功能请从 [5173 开发页](http://127.0.0.1:5173/) 打开**。
+
+```powershell
+yarn install --frozen-lockfile --ignore-scripts --non-interactive
+yarn web:dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+登录后点推荐视频“在句子里理解 context”。依次选 **are → Words → easier → to → remember → in → context**，检查答案后进下一题。展开“本轮错句”，点 00:00 那一行的“重练”，这次让 **Words** 排在 **are** 前面，检查后应看到“已纠正”。
+
+复跑检查时不需要启动媒体服务或填写密钥。先准备上面的网页依赖和 uv，再运行以下命令。
+
+```powershell
+yarn web:test
+yarn web:typecheck
+yarn web:build --outDir ../.local/web-build
+uv run --locked pytest -q
+```
 
 ## 启动网页版
 
