@@ -1,17 +1,17 @@
 # AI 原生软件工程工作流设计与实践
 
-**软件工程课程大作业 · 梁恩华**　[English](README.en.md) · [CueLearn 项目介绍](#从一句话开始) · [运行演示](#从源码演示)
+**软件工程课程个人作业 · 梁恩华**　[English](README.en.md) · [CueLearn 项目介绍](#从一句话开始) · [运行演示](#从源码演示)
 
 | 课程任务 | 交付材料与核查入口 |
 | :--- | :--- |
-| **一、工作流设计（20%）** | [Skill 入口](.agents/skills/ai-engineering-workflow/SKILL.md) · [五阶段流程图](docs/readme/listening-workflow.svg) · [人机分工与决策点](#工作流设计) · [交互草图](prompt_contract.md#交互草图) |
+| **一、工作流设计（20%）** | [Skill 入口](.agents/skills/ai-engineering-workflow/SKILL.md) · [五阶段流程图](docs/readme/listening-workflow.svg) · [人工决策点](#工作流设计) · [交互草图](prompt_contract.md#交互草图) |
 | **二、工具链组合与环境配置（30%）** | [独立试跑](docs/workflow-demo/README.md) · [全局 AI 协作契约](prompt_contract.md) · [开发流程与工具](#开发流程与工具) · [任务清单](https://github.com/Khk-NL/CueLearn/pull/7) · [CI 配置](.github/workflows/web-checks.yml) |
 | 三、微型项目实践（30%） | [需求记录 #8](https://github.com/Khk-NL/CueLearn/issues/8) · [9 个验收场景](prompt_contract.md#验收场景) · [源码](frontend/src/media/listening-retry.ts) · [11 次提交](https://github.com/Khk-NL/CueLearn/pull/7/commits) · [PR #7 与 AI 占比](https://github.com/Khk-NL/CueLearn/pull/7) · [测试](frontend/src/media/__tests__) · [PR #7 主干检查](https://github.com/Khk-NL/CueLearn/actions/runs/52149174016) |
 | 四、反思与总结（20%） | [反思报告](docs/Reflection.md) · [早期测试结果](https://github.com/Khk-NL/CueLearn/actions/runs/52146159837) · [修复提交](https://github.com/Khk-NL/CueLearn/commit/8d7235b1273883eef45573980095433627764898) |
 
 ## 工作流设计
 
-[课堂演示 PPT](docs/ai-workflow.pptx) · [协作分工](.agents/skills/ai-engineering-workflow/references/collaboration.md) · [最近的自动检查](https://github.com/Khk-NL/CueLearn/actions/workflows/web-checks.yml)
+[课堂演示 PPT](docs/ai-workflow.pptx) · [多 Agent 调度规则](.agents/skills/ai-engineering-workflow/references/collaboration.md) · [最近的自动检查](https://github.com/Khk-NL/CueLearn/actions/workflows/web-checks.yml)
 
 PR #7 先用 CueLearn 验证了开发流程。随后，我把其中可跨项目复用的步骤整理为仓库级 Skill，并用一项独立的 Python 任务检验交接效果。Skill 负责指导助手执行，验收脚本核对记录，GitHub Actions 运行测试，工程师决定合并。
 
@@ -74,11 +74,11 @@ python .agents/skills/ai-engineering-workflow/tests/test_check.py -v
 
 我把验收拆成两步。先从错句清单答对，检查页面显示“已纠正”，评分历史仍为一条。再从到期复习入口答对，检查评分记录增至两条。我把这条规则写进[播放器交互测试](frontend/src/media/__tests__/listening-player.test.tsx)中。代码也按这条规则把本轮纠正状态和长期评分分开管理。
 
-**个人贡献与 AI 分工。** 我负责设计工作流，编写协作约定、搭建网页测试入口与 CI，确定验收标准并完成代码审查和合并。对应记录见[契约提交](https://github.com/Khk-NL/CueLearn/commit/1737d92b494ad753384400773c7f334466ea8372)、[网页测试入口](https://github.com/Khk-NL/CueLearn/commit/828047b82d44669eb3df6d4138cd0c47d7f61907)和[CI 接入](https://github.com/Khk-NL/CueLearn/commit/290df7f8ce34882f2f6e7f95602230b35a2dbef2)。Codex 辅助定位调用点、起草部分代码与测试、复核结果。按我对[PR #7 这次迭代](https://github.com/Khk-NL/CueLearn/pull/7)工作量的估算，AI 贡献不超过 20%。这一估算只对应 PR #7。后续 Skill 工具、试跑和汇报材料由 AI 协助编写，单独记录。
+**我的工作与 AI 辅助范围。** 我负责设计工作流，编写协作约定、搭建网页测试入口与 CI，确定验收标准并完成代码审查和合并。对应记录见[契约提交](https://github.com/Khk-NL/CueLearn/commit/1737d92b494ad753384400773c7f334466ea8372)、[网页测试入口](https://github.com/Khk-NL/CueLearn/commit/828047b82d44669eb3df6d4138cd0c47d7f61907)和[CI 接入](https://github.com/Khk-NL/CueLearn/commit/290df7f8ce34882f2f6e7f95602230b35a2dbef2)。Codex 辅助定位调用点、起草部分代码与测试、复核结果。按我对[PR #7 这次迭代](https://github.com/Khk-NL/CueLearn/pull/7)工作量的估算，AI 贡献不超过 20%。这一估算只对应 PR #7。后续 Skill 工具、试跑和汇报材料由 AI 协助编写，单独记录。
 
 ## 软件工程实践
 
-我用 CueLearn 网页版的一次个人迭代验证这套工作流。前期我担任小组组长和主要开发者，参与应用架构设计与核心代码实现。本轮以[团队版本 eb6504d9](https://github.com/Khk-NL/CueLearn/commit/eb6504d9a35792e4f9913f171990d83a531412bf)为起点，范围限定在精听错句重练及其验证。前期分工与来源见[协作记录](https://github.com/Khk-NL/CueLearn/pull/1)和[致谢与许可](#致谢与许可)。
+我用 CueLearn 网页版验证这套工作流。先在[基线版本 eb6504d9](https://github.com/Khk-NL/CueLearn/commit/eb6504d9a35792e4f9913f171990d83a531412bf)复现问题，再实现并验收精听错句重练。前期代码来源见[历史记录](https://github.com/Khk-NL/CueLearn/pull/1)和[致谢与许可](#致谢与许可)。
 
 **精听错句重练**　做完第二句才想回头改第一句，原来的“再排一次”只能重做眼前这道题。现在展开“本轮错句”，按时间点就能回到原声。第一次错在第几块会一直留在这轮清单里，答对后标成“已纠正”。
 
@@ -242,6 +242,8 @@ yarn start
 
 ## 致谢与许可
 
-CueLearn 由梁、郑、李、肖、严组成的课程小组基于 [solidSpoon / DashPlayer](https://github.com/solidSpoon/DashPlayer) 继续开发，保留上游版权声明，按 [GNU AGPLv3](LICENSE) 发布。
+以下为软件基线的历史来源。本次软件工程作业由梁恩华个人提交。
+
+早期版本由梁、郑、李、肖、严组成的课程小组基于 [solidSpoon / DashPlayer](https://github.com/solidSpoon/DashPlayer) 继续开发，保留上游版权声明，按 [GNU AGPLv3](LICENSE) 发布。
 
 离线词典取自 [ECDICT](https://github.com/skywind3000/ECDICT) 常用词子集，间隔复习使用 [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)。两者均采用 MIT 许可，详见[开源使用说明](OPEN_SOURCE_USAGE.md)。

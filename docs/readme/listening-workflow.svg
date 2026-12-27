@@ -49,7 +49,7 @@
     <g id="stage-2">
       <rect x="92" y="276" width="45" height="44" fill="#191b1d" rx="5"/>
       <text x="114.5" y="305" class="number" text-anchor="middle" fill="#fff">02</text>
-      <text x="157" y="292" class="stage">原型与分工</text>
+      <text x="157" y="292" class="stage">原型与调度</text>
       <text x="158" y="320" class="tool">SKILL.md</text>
       <text x="376" y="289" class="copy">画出操作路径与状态变化</text>
       <text x="376" y="319" class="copy">列出模块依赖和可写文件</text>
@@ -63,8 +63,8 @@
       <text x="114.5" y="405" class="number" text-anchor="middle" fill="#fff">03</text>
       <text x="157" y="392" class="stage">实现与单测</text>
       <text x="158" y="420" class="tool">VS Code + Git</text>
-      <text x="376" y="389" class="copy">实现者提交小范围改动</text>
-      <text x="376" y="419" class="copy">验证者按编号独立复测</text>
+      <text x="376" y="389" class="copy">实现助手提交小范围改动</text>
+      <text x="376" y="419" class="copy">验证助手按编号独立复测</text>
       <text x="786" y="389" class="copy">核对代码差异和断言</text>
       <text x="786" y="419" class="copy">复跑失败样例，处理分歧</text>
       <path d="M114.5 426v38" stroke="#6a6d6e" stroke-width="2" marker-end="url(#down)"/>
