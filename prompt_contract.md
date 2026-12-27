@@ -2,6 +2,10 @@
 
 适用范围是网页版。修改前先读 [AGENTS.md](AGENTS.md) 和对应目录的源代码，再核对 [架构](docs/architecture-guidelines.md) 与 [测试](docs/testing-guidelines.md) 约定。需求、实现和测试有冲突时，列出一条能重现冲突的操作，请负责人决定产品行为。
 
+## 与通用 Skill 配合
+
+本文件记录 CueLearn 的产品决定和场景 A1 至 A9。[通用 Skill](.agents/skills/ai-engineering-workflow/SKILL.md) 负责组织步骤。复用时保留现有编号，把本次范围内的场景写入[契约](.agents/skills/ai-engineering-workflow/assets/contract.json)，逐项填写[结果](.agents/skills/ai-engineering-workflow/assets/results.json)。人工检查尚待确认时使用 pending。自动检查只核对字段和声明状态。
+
 ## 每次交给 AI 的任务
 
 | 先给什么 | AI 应交回什么 | 人在何时决定 |

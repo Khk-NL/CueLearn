@@ -4,12 +4,41 @@
 
 | 课程任务 | 交付材料与核查入口 |
 | :--- | :--- |
-| **一、工作流设计（20%）** | [五阶段流程图](docs/readme/listening-workflow.svg) · [人机分工与决策点](#工作流设计) · [交互草图](prompt_contract.md#交互草图) |
-| **二、工具链组合与环境配置（30%）** | [全局 AI 协作契约](prompt_contract.md) · [开发流程与工具](#开发流程与工具) · [任务清单](https://github.com/Khk-NL/CueLearn/pull/7) · [CI 配置](.github/workflows/web-checks.yml) |
-| 三、微型项目实践（30%） | [需求记录 #8](https://github.com/Khk-NL/CueLearn/issues/8) · [9 个验收场景](prompt_contract.md#验收场景) · [源码](frontend/src/media/listening-retry.ts) · [11 次提交](https://github.com/Khk-NL/CueLearn/pull/7/commits) · [PR #7 与 AI 占比](https://github.com/Khk-NL/CueLearn/pull/7) · [测试](frontend/src/media/__tests__) · [主干检查](https://github.com/Khk-NL/CueLearn/actions/runs/52149174016) |
+| **一、工作流设计（20%）** | [Skill 入口](.agents/skills/ai-engineering-workflow/SKILL.md) · [五阶段流程图](docs/readme/listening-workflow.svg) · [人机分工与决策点](#工作流设计) · [交互草图](prompt_contract.md#交互草图) |
+| **二、工具链组合与环境配置（30%）** | [独立试跑](docs/workflow-demo/README.md) · [全局 AI 协作契约](prompt_contract.md) · [开发流程与工具](#开发流程与工具) · [任务清单](https://github.com/Khk-NL/CueLearn/pull/7) · [CI 配置](.github/workflows/web-checks.yml) |
+| 三、微型项目实践（30%） | [需求记录 #8](https://github.com/Khk-NL/CueLearn/issues/8) · [9 个验收场景](prompt_contract.md#验收场景) · [源码](frontend/src/media/listening-retry.ts) · [11 次提交](https://github.com/Khk-NL/CueLearn/pull/7/commits) · [PR #7 与 AI 占比](https://github.com/Khk-NL/CueLearn/pull/7) · [测试](frontend/src/media/__tests__) · [PR #7 主干检查](https://github.com/Khk-NL/CueLearn/actions/runs/52149174016) |
 | 四、反思与总结（20%） | [反思报告](docs/Reflection.md) · [早期测试结果](https://github.com/Khk-NL/CueLearn/actions/runs/52146159837) · [修复提交](https://github.com/Khk-NL/CueLearn/commit/8d7235b1273883eef45573980095433627764898) |
 
 ## 工作流设计
+
+[课堂演示 PPT](docs/ai-workflow.pptx) · [协作分工](.agents/skills/ai-engineering-workflow/references/collaboration.md) · [最近的自动检查](https://github.com/Khk-NL/CueLearn/actions/workflows/web-checks.yml)
+
+PR #7 先用 CueLearn 验证了开发流程。随后，我把其中可跨项目复用的步骤整理为仓库级 Skill，并用一项独立的 Python 任务检验交接效果。Skill 负责指导助手执行，验收脚本核对记录，GitHub Actions 运行测试，工程师决定合并。
+
+### 调用和迁移
+
+在 Codex 中打开仓库，输入以下提示。换项目时，将 [ai-engineering-workflow](.agents/skills/ai-engineering-workflow) 整个目录复制到目标仓库的 `.agents/skills/` 下，改用该项目的构建和测试命令。
+
+```text
+$ai-engineering-workflow 只读复核 docs/workflow-demo 的任务筛选规则。
+按契约逐项运行测试，检查验收记录。列出证据和需要人工判断的事项。
+```
+
+单助手按顺序实现和复核。允许多助手协作时，主助手固定需求和文件范围，验证者独立复跑反例，主助手核对差异。试跑时，一名独立助手在隔离目录完成筛选任务，主助手复核产物并重跑测试。
+
+### 在终端复跑
+
+在仓库根目录执行，使用 Python 3 标准库。第一条运行实际业务测试，第二条核对验收记录，第三条检查脚本自身的错误处理。
+
+```sh
+python -B -m unittest discover -s docs/workflow-demo -p test_tasks.py -v
+python .agents/skills/ai-engineering-workflow/scripts/check.py docs/workflow-demo/contract.json docs/workflow-demo/results.json
+python .agents/skills/ai-engineering-workflow/tests/test_check.py -v
+```
+
+仓库通过 [pytest 入口](tests/test_ai_workflow.py) 在现有 CI 中运行这三条检查。本地复测共 131 项 pytest 通过，其中新增的 3 个入口分别运行 3 项筛选测试、核对示例记录、运行 7 项检查器测试。检查器返回 0 代表记录齐全且均标记通过，1 代表存在失败或待验证项，2 代表契约格式、编号或证据字段有误。实际行为仍以测试输出和人工检查为准。
+
+### 人机协作流程
 
 我把每次交给 AI 的任务写成一份可验收的约定。开始前，我给出真实样例、允许修改的范围和预期结果。Codex 根据这些材料提出方案、起草代码和测试。我负责决定产品行为、审查代码差异，并根据自动检查和实际操作决定是否合并。
 
@@ -29,7 +58,7 @@
 
 ## 开发流程与工具
 
-我用契约文件保存需求，用 PR 汇总代码差异和验证结果。合并后，主干再次执行同一组检查。
+新需求可从[需求模板](.github/ISSUE_TEMPLATE/4-acceptance-contract.md)开始，评审时使用[PR 模板](.github/pull_request_template.md)。我用契约文件保存需求，用 PR 汇总代码差异和验证结果。合并后，主干再次执行同一组检查。
 
 | 环节 | 工具与配置 | 交给下一步的材料 |
 | :--- | :--- | :--- |
@@ -45,7 +74,7 @@
 
 我把验收拆成两步。先从错句清单答对，检查页面显示“已纠正”，评分历史仍为一条。再从到期复习入口答对，检查评分记录增至两条。我把这条规则写进[播放器交互测试](frontend/src/media/__tests__/listening-player.test.tsx)中。代码也按这条规则把本轮纠正状态和长期评分分开管理。
 
-**个人贡献与 AI 分工。** 我负责设计工作流，编写协作约定、搭建网页测试入口与 CI，确定验收标准并完成代码审查和合并。对应记录见[契约提交](https://github.com/Khk-NL/CueLearn/commit/1737d92b494ad753384400773c7f334466ea8372)、[网页测试入口](https://github.com/Khk-NL/CueLearn/commit/828047b82d44669eb3df6d4138cd0c47d7f61907)和[CI 接入](https://github.com/Khk-NL/CueLearn/commit/290df7f8ce34882f2f6e7f95602230b35a2dbef2)。Codex 辅助定位调用点、起草部分代码与测试、复核结果。按我对[本次迭代](https://github.com/Khk-NL/CueLearn/pull/7)工作量的估算，AI 贡献不超过 20%。
+**个人贡献与 AI 分工。** 我负责设计工作流，编写协作约定、搭建网页测试入口与 CI，确定验收标准并完成代码审查和合并。对应记录见[契约提交](https://github.com/Khk-NL/CueLearn/commit/1737d92b494ad753384400773c7f334466ea8372)、[网页测试入口](https://github.com/Khk-NL/CueLearn/commit/828047b82d44669eb3df6d4138cd0c47d7f61907)和[CI 接入](https://github.com/Khk-NL/CueLearn/commit/290df7f8ce34882f2f6e7f95602230b35a2dbef2)。Codex 辅助定位调用点、起草部分代码与测试、复核结果。按我对[PR #7 这次迭代](https://github.com/Khk-NL/CueLearn/pull/7)工作量的估算，AI 贡献不超过 20%。这一估算只对应 PR #7。后续 Skill 工具、试跑和汇报材料由 AI 协助编写，单独记录。
 
 ## 软件工程实践
 
