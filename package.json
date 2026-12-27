@@ -11,6 +11,8 @@
     "start": "yarn run download && electron-forge start",
     "web:build": "vite build frontend",
     "web:dev": "vite frontend",
+    "web:test": "vitest run --config vitest.web.config.ts",
+    "web:typecheck": "tsc --noEmit -p frontend/tsconfig.json",
     "package": "yarn run download && electron-forge package",
     "make": "yarn run download && electron-forge make",
     "publish": "yarn run download && electron-forge publish",

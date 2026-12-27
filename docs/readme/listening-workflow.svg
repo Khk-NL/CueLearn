@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790" role="img" aria-labelledby="title desc">
+  <title id="title">CueLearn 精听错句重练的开发工作流</title>
+  <desc id="desc">按需求契约、交互原型、开发测试、分支协作、质量验收五步推进。AI 提供草稿、实现和验证材料，负责人决定边界并审核结果。测试失败返回开发，体验不符返回需求。通过后合并并复查主干。</desc>
+  <defs>
+    <style>
+      text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", sans-serif; }
+      .copy { font-size: 20px; fill: #212528; }
+      .stage { font-size: 23px; font-weight: 700; fill: #191b1d; }
+      .tool { font: 17px Consolas, "Liberation Mono", monospace; fill: #54595d; }
+      .number { font: bold 20px Consolas, "Liberation Mono", monospace; }
+      .head { font-size: 20px; font-weight: 700; fill: #16181a; }
+      .return { font-size: 19px; font-weight: 700; }
+    </style>
+    <marker id="down" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path fill="#6a6d6e" d="M0 0L7 4 0 8Z"/>
+    </marker>
+    <marker id="back" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path fill="#a76424" d="M0 0L7 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="788" rx="14" fill="#fcfcf9" stroke="#caccc8" stroke-width="2"/>
+  <path d="M15 1H1185Q1199 1 1199 15V87H1V15Q1 1 15 1Z" fill="#191b1d"/>
+  <g fill="none" stroke="#ffe100" stroke-width="5">
+    <path d="M35 40v9m10-20v30m10-40v50m10-35v20m10-15v10"/>
+  </g>
+  <text x="103" y="57" font-size="33" font-weight="700" fill="#fff">精听错句重练的开发工作流</text>
+  <text x="1163" y="53" text-anchor="end" font-size="19" font-weight="700" fill="#ffe100" letter-spacing="2">CueLearn  /  WEB</text>
+  <rect x="1" y="87" width="1198" height="63" fill="#e9eae6"/>
+  <rect x="350" y="87" width="408" height="63" fill="#e2eee9"/>
+  <rect x="758" y="87" width="441" height="63" fill="#ffe100"/>
+  <text x="92" y="127" class="head">阶段与交付物</text>
+  <text x="376" y="127" class="head">AI 助手做什么</text>
+  <text x="786" y="127" class="head">工程师审核什么</text>
+  <path d="M350 150V648M758 150V648" stroke="#dadcda"/>
+  <path d="M82 589H31V198H82" fill="none" stroke="#a76424" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#back)"/>
+  <path d="M82 605H60V398H82" fill="none" stroke="#a76424" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#back)"/>
+    <g id="stage-1">
+      <rect x="92" y="176" width="45" height="44" fill="#ffe100" rx="5"/>
+      <text x="114.5" y="205" class="number" text-anchor="middle" fill="#191b1d">01</text>
+      <text x="157" y="192" class="stage">需求与契约</text>
+      <text x="158" y="220" class="tool">Given / When / Then</text>
+      <text x="376" y="189" class="copy">读原有排程，复现找不到错句的操作</text>
+      <text x="376" y="219" class="copy">把模糊需求写成可验证的场景</text>
+      <text x="786" y="189" class="copy">确定一轮从哪开始、何时结束</text>
+      <text x="786" y="219" class="copy">决定哪些数据可以长期保存</text>
+      <path d="M114.5 226v38" stroke="#6a6d6e" stroke-width="2" marker-end="url(#down)"/>
+      <path d="M150 247H1166" stroke="#dadcda"/>
+    </g>
+    <g id="stage-2">
+      <rect x="92" y="276" width="45" height="44" fill="#191b1d" rx="5"/>
+      <text x="114.5" y="305" class="number" text-anchor="middle" fill="#fff">02</text>
+      <text x="157" y="292" class="stage">交互原型</text>
+      <text x="158" y="320" class="tool">prompt_contract.md</text>
+      <text x="376" y="289" class="copy">画出清单、重练按钮和纠正状态</text>
+      <text x="376" y="319" class="copy">走一遍从下一题跳回首句的路径</text>
+      <text x="786" y="289" class="copy">检查首次错位能否帮助回想</text>
+      <text x="786" y="319" class="copy">确认清单不会提前显示答案</text>
+      <path d="M114.5 326v38" stroke="#6a6d6e" stroke-width="2" marker-end="url(#down)"/>
+      <path d="M150 347H1166" stroke="#dadcda"/>
+    </g>
+    <g id="stage-3">
+      <rect x="92" y="376" width="45" height="44" fill="#191b1d" rx="5"/>
+      <text x="114.5" y="405" class="number" text-anchor="middle" fill="#fff">03</text>
+      <text x="157" y="392" class="stage">开发与单测</text>
+      <text x="158" y="420" class="tool">VS Code + Vitest</text>
+      <text x="376" y="389" class="copy">先写失败用例，再接入原播放器</text>
+      <text x="376" y="419" class="copy">区分本轮纠正与长期评分</text>
+      <text x="786" y="389" class="copy">在 VS Code 检查改动和断言</text>
+      <text x="786" y="419" class="copy">核对已到期时重练会不会多记一次</text>
+      <path d="M114.5 426v38" stroke="#6a6d6e" stroke-width="2" marker-end="url(#down)"/>
+      <path d="M150 447H1166" stroke="#dadcda"/>
+    </g>
+    <g id="stage-4">
+      <rect x="92" y="476" width="45" height="44" fill="#191b1d" rx="5"/>
+      <text x="114.5" y="505" class="number" text-anchor="middle" fill="#fff">04</text>
+      <text x="157" y="492" class="stage">分支协作</text>
+      <text x="158" y="520" class="tool">Git + GitHub PR</text>
+      <text x="376" y="489" class="copy">拆分规范提交，起草 PR 说明</text>
+      <text x="376" y="519" class="copy">关联需求、测试和 AI 参与比例</text>
+      <text x="786" y="489" class="copy">核对作者、目标分支和改动范围</text>
+      <text x="786" y="519" class="copy">排除密钥、私人素材和构建产物</text>
+      <path d="M114.5 526v38" stroke="#6a6d6e" stroke-width="2" marker-end="url(#down)"/>
+      <path d="M150 547H1166" stroke="#dadcda"/>
+    </g>
+    <g id="stage-5">
+      <rect x="92" y="576" width="45" height="44" fill="#ffe100" rx="5"/>
+      <text x="114.5" y="605" class="number" text-anchor="middle" fill="#191b1d">05</text>
+      <text x="157" y="592" class="stage">质量验收</text>
+      <text x="158" y="620" class="tool">Actions + Chrome</text>
+      <text x="376" y="589" class="copy">核对 PR 的测试、类型和构建日志</text>
+      <text x="376" y="619" class="copy">用浏览器复跑短课并留存截图</text>
+      <text x="786" y="589" class="copy">复查重练跳转、评分与刷新结果</text>
+      <text x="786" y="619" class="copy">确认所有检查通过，决定能否合并</text>
+    </g>
+  <rect x="1" y="649" width="1198" height="66" fill="#f3eee3"/>
+  <text x="92" y="691" class="return" fill="#794510">体验不符 → 回到 01，改写验收场景</text>
+  <text x="632" y="691" class="return" fill="#794510">测试失败 → 回到 03，保留用例再修复</text>
+  <path d="M1 715H1199V775Q1199 789 1185 789H15Q1 789 1 775Z" fill="#191b1d"/>
+  <text x="92" y="759" font-weight="700" font-size="22" fill="#ffe100">验收通过</text>
+  <text x="253" y="759" font-size="21" fill="#fff">按授权合并到 main</text>
+  <path d="M475 751h82m-9-9 9 9-9 9M799 751h82m-9-9 9 9-9 9" stroke="#ffe100" fill="none" stroke-width="2.5"/>
+  <text x="607" y="759" font-size="21" fill="#fff">主干重新跑 CI</text>
+  <text x="932" y="759" font-size="21" fill="#fff">反馈进入下轮需求</text>
+</svg>
