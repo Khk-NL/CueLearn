@@ -9,7 +9,8 @@ import type { PlayerPreferences } from './tools';
 import { SubtitleAI } from './subtitle-ai';
 import { useListeningReview } from './listening-review';
 import { useVocabulary } from './dictionary';
-import { ListeningPanel, sortable } from './listening-panel';
+import { ListeningPanel, ListeningRetries, sortable } from './listening-panel';
+import { updateMistakes, type ListeningMistake } from './listening-retry';
 import type { ListeningClip } from './listening-panel';
 
 /** 媒体工作台的播放详情、控制和双语字幕栏。 */
@@ -49,6 +50,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
   const [showAI, setShowAI] = useState(false);
   const lines = (track === 'ai' ? media.generatedCues : track ? fileLines : sampleLines) ?? [];
   const [clip, setClip] = useState<ListeningClip>();
+  const [mistakes, setMistakes] = useState<ListeningMistake[]>([]);
   const [answerMode, setAnswerMode] = useState(true);
   const [loop, setLoop] = useState<SrtLine>();
   const [error, setError] = useState('');
@@ -132,11 +134,21 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
     play(player);
   }
 
-  /** 定位并锁定当前题句。 */
-  function study(line: SrtLine) {
-    const player = video.current;
-    if (!player) return;
-    const part = { line, start: line.start, end: Math.min(duration, line.end) };
+  /** 更换字幕时间轴时，旧题和旧错句都不再有效。 */
+  function changeTrack(next: typeof track) {
+    setTrack(next);
+    setMistakes([]);
+    setClip(undefined);
+    setLoop(undefined);
+    setError('');
+  }
+
+  /** 开始一题并重播原声。即使重练同一条字幕，也要重置选词和反馈。 */
+  function study(line: SrtLine, retry = false) {
+    if (!video.current) return;
+    const part = { line, start: line.start, end: Math.min(duration, line.end), retry };
+    setAnswerMode(true);
+    setRound(value => value + 1);
     setLoop(undefined);
     setClip(part);
     replay(part, 1);
@@ -251,11 +263,10 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
       <button type="button" className="media-command" aria-pressed={!answerMode} onClick={showSubtitles}>
         <Captions size={18} /> 查看字幕
       </button>
-      {due.length > 0 && <button type="button" className="media-command" onClick={() => {
-        setAnswerMode(true);
-        setRound(value => value + 1);
-        study(due[0].line);
-      }}>到期复习 · {due.length} 句</button>}
+      <ListeningRetries mistakes={mistakes} onRetry={line => study(line, true)} />
+      {due.length > 0 && <button type="button" className="media-command" onClick={() => study(due[0].line)}>
+        到期复习 · {due.length} 句
+      </button>}
     </div>
     <div className="browser-player-grid">
       <div className="browser-stage" ref={stage} tabIndex={0} aria-label="播放与字幕控制">
@@ -348,7 +359,9 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
             <p className="muted">{lines.length ? '播放到字幕位置时显示台词' : '语音识别完成后会自动显示字幕'}</p>}
         </div>}
       </div>
-      {clip && <ListeningPanel key={round + ':' + clip.start} record={rating => record(clip.line, rating)} profile={profile} media={media} clip={clip}
+      {clip && <ListeningPanel key={round} profile={profile} media={media} clip={clip}
+        record={rating => record(clip.line, rating)}
+        onResult={miss => setMistakes(previous => updateMistakes(previous, clip.line, miss))}
         replay={rate => replay(clip, rate)} pause={() => video.current?.pause()}
         next={nextQuestion && (() => study(nextQuestion))} finish={showSubtitles} />}
       <aside hidden={Boolean(clip)} className="browser-transcript" aria-label="字幕列表">
@@ -364,9 +377,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
         <div className="browser-subtitle-tools">
           {(tracks.length > 1 || media.generatedCues) && <select value={track === 'ai' ? 'ai' : track ? tracks.indexOf(track) : 'sample'} aria-label="字幕文件" onChange={event => {
             const value = event.target.value;
-            setTrack(value === 'ai' ? 'ai' : value === 'sample' ? undefined : tracks[Number(value)]);
-            setError('');
-            setLoop(undefined);
+            changeTrack(value === 'ai' ? 'ai' : value === 'sample' ? undefined : tracks[Number(value)]);
           }}>
             {media.sampleCues && <option value="sample">示例字幕</option>}
             {tracks.map((file, index) => <option key={index} value={index}>{file.name}</option>)}
@@ -391,9 +402,7 @@ export function BrowserPlayer({ profile, media, startAt, visible, preferences, o
         {(media.file || showAI) && <SubtitleAI profile={profile} media={media} lines={lines} duration={duration} active={active}
           auto={Boolean(media.file && !media.generatedCues && !media.subtitles.length)} expanded={showAI && visible} onApply={(result, transcript, corrections) => {
           onGenerated(result, transcript, corrections);
-          setTrack('ai');
-          setError('');
-          setLoop(undefined);
+          changeTrack('ai');
         }} />}
         {error && <p role="alert" className="media-alert">{error}</p>}
         {!answerMode && (lines.length ? <div className="browser-cue-list">
