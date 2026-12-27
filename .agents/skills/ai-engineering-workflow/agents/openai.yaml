@@ -1,4 +1,0 @@
-interface:
-  display_name: "AI 软件工程工作流"
-  short_description: "从需求契约、实现分工到测试取证和人工验收，支持单人和多智能体协作"
-  default_prompt: "用 $ai-engineering-workflow 把本次需求写成验收契约，并按授权范围实现和验证。"

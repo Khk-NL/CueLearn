@@ -1,5 +1,0 @@
-[
-  {"id":"A1","status":"pass","evidence":"test_tasks.py test_A1_default 通过，返回甲","reviewer":"AI 自测"},
-  {"id":"A2","status":"pass","evidence":"test_tasks.py test_A2_hidden 通过，返回空列表","reviewer":"AI 自测"},
-  {"id":"A3","status":"pass","evidence":"test_tasks.py test_A3_order 通过，依次返回丙、甲","reviewer":"AI 自测"}
-]
