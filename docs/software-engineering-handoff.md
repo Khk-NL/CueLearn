@@ -2,6 +2,12 @@
 
 **新对话从这里开始**　开发仓库为 https://github.com/Khk-NL/CueLearn.git 。请先读完本文和 [AGENTS.md](https://github.com/Khk-NL/CueLearn/blob/main/AGENTS.md)，再从最新的 origin/main 创建特性分支。交接文档所在分支只存放说明。核对功能缺口后，按第 2 节要求完成一次个人 Web 迭代，保留开源来源、团队贡献和真实开发历史。本文供开发交接使用，课程反思另写。
 
+### 后续开发账号
+
+本次课程迭代使用 GitHub 账号 **lingkun-Zhang**。目标仓库为 [Khk-NL/CueLearn](https://github.com/Khk-NL/CueLearn)，目标分支为 main。新设备上用 lingkun-Zhang 登录 VS Code 和 GitHub。使用 GitHub CLI 时，可用 `gh api user --jq .login` 确认当前身份。创建 Issue、推送代码和提 PR 前，分别确认实际使用的账号，尤其注意 AI 助手的 GitHub 连接可能与终端不同。
+
+在克隆后的仓库内执行 `git config --local user.name "lingkun-Zhang"`。从该账号 GitHub 邮箱设置复制已验证邮箱或 noreply 地址，用 `git config --local user.email "替换为该地址"` 设置提交归属。Git 作者配置与推送登录身份分开管理。保留历史提交的原作者。
+
 ### 在新设备上开始
 
 已有克隆时先核对 git remote -v 和 git status -sb，保留未提交的工作，再运行 git fetch origin。全新环境可执行以下命令。
@@ -103,9 +109,9 @@ CueLearn 让学生在视频中学英语。先听原声，点词块还原语序�
 
 ## 6. 新对话的执行顺序
 
-1. **先核对环境。** 在 VS Code 打开克隆的仓库。读 AGENTS.md、docs/architecture-guidelines.md 和 docs/testing-guidelines.md。交接版本要求 Node 22.x、Yarn 1.22.22，以最新 package.json 为准。确认 GitHub 已登录且有目标仓库写权限。
+1. **先核对环境。** 在 VS Code 打开克隆的仓库。读 AGENTS.md、docs/architecture-guidelines.md 和 docs/testing-guidelines.md。交接版本要求 Node 22.x、Yarn 1.22.22，以最新 package.json 为准。确认当前身份和目标仓库权限，按第 3 步选择推送方式。
 2. **写真实需求。** 先确认现有功能边界，再建 GitHub Issue，记录复现步骤、非目标、Given-When-Then 和完成条件。AI 起草契约与原型，人决定范围和交互。保留原型截图或简图。
-3. **从特性分支开发。** 确认工作区干净并执行 git fetch origin 后，可用 `git switch -c feature/listening-retry origin/main` 开始。按真实进度小步提交，完成后通过 PR 合入 main。
+3. **从特性分支开发。** 确认工作区干净并执行 git fetch origin 后，可用 `git switch -c feature/listening-retry origin/main` 开始。按真实进度小步提交。若 lingkun-Zhang 有写权限，执行 `git push -u origin HEAD`。若无写权限，先用该账号在 GitHub 上 Fork 主仓库，把实际 Fork 的克隆地址添加为名为 fork 的远端，再执行 `git push -u fork HEAD`。以上操作假定 origin 指向 Khk-NL/CueLearn。两种路径都用 lingkun-Zhang 发起 PR，目标为 Khk-NL/CueLearn 的 main，由有权限的维护者合并。
 4. **让测试实际跑起来。** 本次老师明确要求 AI 辅助单元测试。可选 Vitest 独立网页配置，先确认测试能被发现，再实现功能。CI 至少在 PR 触发，建议同时覆盖 main 推送。用相同命令在开发环境和 Actions 运行，无需生产密钥或付费模型。网页类型检查可用 node node_modules/typescript/bin/tsc --noEmit -p frontend/tsconfig.json。构建可用 yarn web:build，留意跟踪的 dist。
 5. **按实际改动提交。** 示例顺序为 docs: 定义重练契约、test: 覆盖错句状态变化、feat: 实现错句清单、feat: 接入原声重练、ci: 运行网页测试、docs: 补齐流程图和反思。实际提交按 Conventional Commits 书写，每次只做一件事。
 6. **提 PR 并复核。** 关联 Issue，写明 AI 参与哪些环节、人工改变了哪些决定、AI 贡献比例和估计依据，列出测试结果和截图。检查 Actions 绿灯及实际测试数量。按授权合入主干，保留小步记录。部署到 VPS 和提交课程平台另行确认。
