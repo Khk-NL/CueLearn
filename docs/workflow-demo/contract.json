@@ -1,0 +1,10 @@
+{
+  "goal": "缺省 active 的任务可见，显式 False 的任务隐藏，保留顺序",
+  "scope": "tasks.py 的 visible(items) 及其单元测试",
+  "owner": "提出需求的用户",
+  "cases": [
+    {"id":"A1","given":"任务甲缺少 active","when":"调用 visible","then":"返回任务甲","mode":"auto"},
+    {"id":"A2","given":"任务甲的 active 为 False","when":"调用 visible","then":"返回空列表","mode":"auto"},
+    {"id":"A3","given":"依次输入启用的丙、禁用的乙、缺省的甲","when":"调用 visible","then":"依次返回丙、甲","mode":"auto"}
+  ]
+}
