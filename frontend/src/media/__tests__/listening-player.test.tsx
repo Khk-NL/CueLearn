@@ -11,7 +11,7 @@ import { defaultPreferences } from '../tools';
 const lesson: Lesson = {
   id: 'one', title: '第一课', video: '/one.mp4', poster: '', captions: '', word: 'run', hint: '', meaning: '',
   cues: [
-    { id: 'a', seconds: 0, end: 7, text: 'Cats 2 run fast.', translation: '两只猫跑得快。' },
+    { id: 'a', seconds: 0, end: 7, text: 'These 2 cats run.', translation: '这两只猫在跑。' },
     { id: 'b', seconds: 7, end: 15, text: 'Birds fly.', translation: '鸟儿飞。' },
   ],
 };
@@ -75,7 +75,7 @@ describe('从播放器重练错句', () => {
     await loadVideo();
     click(/本轮错句/);
     expect(screen.getByText(/这轮还没有错句/)).toBeTruthy();
-    answer('Cats', 'run', 'fast');
+    answer('These', 'cats', 'run');
     expect(screen.getByText('语序正确')).toBeTruthy();
     expect(screen.getByText(/这轮还没有错句/)).toBeTruthy();
   });
@@ -84,7 +84,7 @@ describe('从播放器重练错句', () => {
     library();
     click(/观看推荐视频 第一课/);
     const video = await loadVideo();
-    answer('Cats', 'fast', 'run');
+    answer('These', 'run', 'cats');
     click('下一题');
     expect(video.currentTime).toBe(7);
     click('Birds');
@@ -92,16 +92,16 @@ describe('从播放器重练错句', () => {
     const list = within(screen.getByRole('region', { name: '本轮错句' }));
     expect(list.getByText('00:00')).toBeTruthy();
     expect(list.getByText('首错第 2 块')).toBeTruthy();
-    expect(list.queryByText(/Cats|两只猫/)).toBeNull();
+    expect(list.queryByText(/These|两只猫/)).toBeNull();
     click('重练');
     expect(video.currentTime).toBe(0);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '检查答案' }).disabled).toBe(true);
     expect(screen.queryByText(/两只猫/)).toBeNull();
-    answer('fast', 'Cats', 'run');
+    answer('run', 'These', 'cats');
     expect(list.getAllByText('待纠正')).toHaveLength(1);
     expect(list.getByText('首错第 2 块')).toBeTruthy();
     click('再排一次');
-    answer('Cats', 'run', 'fast');
+    answer('These', 'cats', 'run');
     expect(list.getByText('已纠正')).toBeTruthy();
     expect(list.getByText('首错第 2 块')).toBeTruthy();
     expect(history()[0].map(({ rating }: { rating: string }) => rating)).toEqual(['forgot']);
@@ -112,7 +112,7 @@ describe('从播放器重练错句', () => {
     click(/观看推荐视频 第一课/);
     await loadVideo();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    answer('run', 'Cats', 'fast');
+    answer('cats', 'These', 'run');
     const first = history();
     expect(first[0]).toMatchObject([{ rating: 'forgot' }]);
     act(() => vi.advanceTimersByTime(24 * 60 * 60 * 1000));
@@ -120,11 +120,11 @@ describe('从播放器重练错句', () => {
     click('查看字幕');
     click(/本轮错句/);
     click('重练');
-    answer('Cats', 'run', 'fast');
+    answer('These', 'cats', 'run');
     expect(screen.getByText('已纠正')).toBeTruthy();
     expect(history()).toEqual(first);
     click(/到期复习 · 1 句/);
-    answer('Cats', 'run', 'fast');
+    answer('These', 'cats', 'run');
     expect(history()[0]).toMatchObject([{ rating: 'forgot' }, { rating: 'remembered' }]);
   });
 
@@ -136,7 +136,7 @@ describe('从播放器重练错句', () => {
       await loadVideo(title);
       click(/本轮错句/);
       expect(screen.getByText(/这轮还没有错句/)).toBeTruthy();
-      answer('run', 'Cats', 'fast');
+      answer('cats', 'These', 'run');
       expect(screen.getByText('待纠正')).toBeTruthy();
       click('返回媒体库');
     }
